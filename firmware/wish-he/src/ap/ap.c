@@ -1,5 +1,7 @@
 #include "ap.h"
+#if defined(_USE_HW_QMK)
 #include "qmk/qmk.h"
+#endif
 
 
 
@@ -50,9 +52,14 @@ void update(void const *arg)
 #endif
 
   keysUpdate();                       /* ADC 스캔 + 눌림 판정 */
+#if defined(_USE_HW_QMK)
   if (qmkIsOn()) qmkUpdate();         /* 키맵 · 레이어 · 매크로 · VIA -> HID 리포트 */
+#endif
 
   usbUpdate();                        /* HID 로 들어온 부트/리셋/트래킹 요청 처리 */
+#if defined(_USE_HW_IS31FL3733)
+  is31Update();                       /* IS31FL3733 I2C2+DMA 비동기 행 갱신 */
+#endif
   keysCfgUpdate();                    /* 바뀐 설정을 조용해진 뒤 한 번 저장 */
   keysSwUpdate();                     /* 바뀐 스위치 정의도 (플래시라 ISR 밖) */
 }
@@ -65,10 +72,18 @@ void cliLoopIdle(void)
 }
 
 
+#if !defined(_USE_HW_QMK)
+static bool apModuleInit(void) { return true; }
+#endif
+
 MODULE_DEF(ap)
 {
   .name     = "ap",
   .priority = MODULE_PRI_LOW,
+#if defined(_USE_HW_QMK)
   .init     = qmkCliInit,
+#else
+  .init     = apModuleInit,
+#endif
   .update   = update,
 };

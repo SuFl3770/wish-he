@@ -17,27 +17,43 @@
 #ifdef RGB_MATRIX_ENABLE
 
 #include "rgb_matrix.h"
+#if defined(_USE_HW_IS31FL3733)
+#include "is31fl3733.h"
+#else
 #include "ws2812.h"
+#endif
 
 
 static void rgbInit(void)
 {
-  /* ws2812Init() 은 hw 초기화에서 이미 끝났다. 여기서 다시 잡을 것이 없다. */
+  /* hwInit() 에서 드라이버 초기화가 이미 끝났다. */
 }
 
 static void rgbSetColor(int index, uint8_t red, uint8_t green, uint8_t blue)
 {
+#if defined(_USE_HW_IS31FL3733)
+  is31SetColor((uint16_t)index, red, green, blue);
+#else
   ws2812SetColor((uint16_t)index, red, green, blue);
+#endif
 }
 
 static void rgbSetColorAll(uint8_t red, uint8_t green, uint8_t blue)
 {
+#if defined(_USE_HW_IS31FL3733)
+  is31SetColorAll(red, green, blue);
+#else
   ws2812SetColorAll(red, green, blue);
+#endif
 }
 
 static void rgbFlush(void)
 {
+#if defined(_USE_HW_IS31FL3733)
+  (void)is31Refresh();
+#else
   (void)ws2812Refresh();   /* 앞 프레임이 나가는 중이면 이번 건 버린다 */
+#endif
 }
 
 const rgb_matrix_driver_t rgb_matrix_driver =

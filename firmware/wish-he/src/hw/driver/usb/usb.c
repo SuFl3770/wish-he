@@ -16,7 +16,9 @@
 
 #if HW_USB_STACK == HW_USB_STACK_CHERRYUSB
 #include "usbd_core.h"
+#if !defined(HW_MCU_CH32V305)
 #include "hpm_interrupt.h"
+#endif
 #include "usb/cherryusb/cdc_acm_if.h"
 #include "usb/cherryusb/hid_if.h"
 #include "usb/cherryusb/hid_kbd_if.h"
@@ -54,6 +56,7 @@ bool usbBegin(UsbMode_t usb_mode)
   if (usb_mode != USB_CDC_MODE) return false;
 
 #if HW_USB_STACK == HW_USB_STACK_CHERRYUSB
+#if !defined(HW_MCU_CH32V305)
   /*
    * 핀/클럭은 board 계층이 담당한다. DP/DM 풀다운 해제는 board_init() 안에서 이미 끝났다.
    * usbd_initialize() 가 usb_dc_init -> usb_device_init -> usb_dcd_init -> usb_phy_init 까지
@@ -62,6 +65,7 @@ bool usbBegin(UsbMode_t usb_mode)
   board_init_usb(HPM_USB0);
 
   intc_set_irq_priority(CONFIG_HPM_USBD_IRQn, 2);
+#endif
 
   /*
    * 등록 순서가 인터페이스 번호다 (usb_desc.h 의 배치와 반드시 일치해야 한다).
@@ -78,7 +82,11 @@ bool usbBegin(UsbMode_t usb_mode)
   hidTrkInit();
   cdcIfRegister();
 
+#if defined(HW_MCU_CH32V305)
+  if (usbd_initialize(0, 0, usbDescEventHandler) != 0)
+#else
   if (usbd_initialize(0, CONFIG_HPM_USBD_BASE, usbDescEventHandler) != 0)
+#endif
   {
     return false;
   }
@@ -130,6 +138,7 @@ UsbType_t usbGetType(void)
 
 #if CLI_USE(HW_USB)
 
+#if !defined(HW_MCU_CH32V305)
 /* 무결성 검증용 : 0,1,2,...,255,0,... 증가 시퀀스 */
 static void usbFillSeq(uint8_t *p_buf, uint32_t length, uint8_t seq)
 {
@@ -138,6 +147,7 @@ static void usbFillSeq(uint8_t *p_buf, uint32_t length, uint8_t seq)
     p_buf[i] = (uint8_t)(seq + i);
   }
 }
+#endif
 
 void cliUsb(cli_args_t *args)
 {
@@ -276,6 +286,7 @@ void cliUsb(cli_args_t *args)
     ret = true;
   }
 
+#if !defined(HW_MCU_CH32V305)
   if (args->argc == 1 && args->isStr(0, "tx"))
   {
     static uint8_t buf[512];
@@ -365,6 +376,7 @@ void cliUsb(cli_args_t *args)
     }
     ret = true;
   }
+#endif
 
   if (ret == false)
   {

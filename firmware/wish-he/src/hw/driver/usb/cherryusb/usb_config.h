@@ -10,9 +10,13 @@
 #ifndef CHERRYUSB_CONFIG_H
 #define CHERRYUSB_CONFIG_H
 
+#if defined(HW_MCU_CH32V305)
+/* CH32V30x 헤더(USBHSD_TypeDef)가 usb_ch32_usbhs_reg.h 와 겹치므로 여기서는 포함하지 않는다 */
+#else
 #include "hpm_soc.h"
 #include "hpm_misc.h"
 #include "hpm_soc_feature.h"
+#endif
 
 void logPrintf(const char *fmt, ...);
 
@@ -35,9 +39,15 @@ void logPrintf(const char *fmt, ...);
    정렬도 4바이트면 충분하다. */
 #define CONFIG_USB_ALIGN_SIZE 4
 
+#if defined(HW_MCU_CH32V305)
+/* CH32V305 는 D-Cache 가 없고 32 KB SRAM 이라 일반 RAM 에 둔다 (4바이트 정렬 필수) */
+#define USB_NOCACHE_RAM_SECTION
+#define USB_NUM_BIDIR_ENDPOINTS 7
+#else
 /* DMA 가 접근하는 버퍼는 .noncacheable.non_init 에 둔다.
    주의: NOLOAD 라 0 초기화되지 않는다. */
 #define USB_NOCACHE_RAM_SECTION __attribute__((section(".noncacheable.non_init")))
+#endif
 
 
 /* ------------------------------------------------------------ 디바이스 */
@@ -65,13 +75,20 @@ void logPrintf(const char *fmt, ...);
 #define USBD_PID           0x5305      /* WISH61-HE */
 #elif defined(HW_BOARD_WISH40_HE)
 #define USBD_PID           0x5307      /* WISH40-HE — 5306 은 qmk-link, 5308 은 이 보드의 부트로더 */
+#elif defined(HW_BOARD_RAVEN61_HE)
+#define USBD_PID           0x5309      /* RAVEN61-HE (CH32V305) */
 #else
 #define USBD_PID           0x5304      /* WISH60-HE */
 #endif
 #define USBD_MAX_POWER     500      /* bMaxPower 0xFA. WS2812 83개 구동분 포함 */
 #define USBD_LANGID_STRING 1033
 
+#if defined(HW_MCU_CH32V305)
+/* config_descriptor_hs 가 182 B, EXK 리포트 기술자가 164 B 이므로 128 B 면 EP0 STALL(코드 43)이 난다 */
+#define CONFIG_USBDEV_REQUEST_BUFFER_LEN 256
+#else
 #define CONFIG_USBDEV_REQUEST_BUFFER_LEN 512
+#endif
 
 /* 설정 기술자를 매번 만들지 않고 캐시해 EP0 응답을 빠르게 한다 */
 #define CONFIG_USBDEV_DESC_CHECK
@@ -79,6 +96,7 @@ void logPrintf(const char *fmt, ...);
 #define CONFIG_USBDEV_MAX_BUS 1
 
 
+#if !defined(HW_MCU_CH32V305)
 /* --------------------------------------------------------------- HPM 포트 */
 
 #define CONFIG_HPM_USBD_BASE HPM_USB0_BASE
@@ -87,5 +105,6 @@ void logPrintf(const char *fmt, ...);
 /* HPM5361 은 단일 코어 + DLM 직접 접근이라 항등 변환이지만, 포트 코드가 호출하므로 정의는 필요하다 */
 #define usb_phyaddr2ramaddr(addr) core_local_mem_to_sys_address(0, (addr))
 #define usb_ramaddr2phyaddr(addr) sys_address_to_core_local_mem(0, (addr))
+#endif
 
 #endif /* CHERRYUSB_CONFIG_H */

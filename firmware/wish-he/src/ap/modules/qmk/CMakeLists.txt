@@ -66,11 +66,20 @@ set(QMK_SRC_FILES
   #   빌드에 넣는 것은 여기다. src/lib 은 재귀 glob 대상이 아니라(hpm_sdk 가 통째로
   #   딸려오면 안 되므로) 쓰는 쪽에서 명시해야 한다.
   ${CMAKE_CURRENT_SOURCE_DIR}/src/lib/lib8tion/lib8tion.c
-
-  ${QMK_ROOT}/quantum/rgb_matrix/rgb_matrix.c
-  ${QMK_ROOT}/quantum/process_keycode/process_rgb.c
-  ${QMK_ROOT}/port/rgb_matrix_port.c
 )
+
+if(NOT DEFINED HW_USE_RGB_MATRIX)
+  set(HW_USE_RGB_MATRIX 1)
+endif()
+
+if(HW_USE_RGB_MATRIX)
+  list(APPEND QMK_SRC_FILES
+    ${QMK_ROOT}/quantum/rgb_matrix/rgb_matrix.c
+    ${QMK_ROOT}/quantum/process_keycode/process_rgb.c
+    ${QMK_ROOT}/port/rgb_matrix_port.c
+  )
+  add_compile_definitions(RGB_MATRIX_ENABLE)
+endif()
 
 # 보드별 코드
 #
@@ -124,7 +133,6 @@ add_compile_definitions(GRAVE_ESC_ENABLE)
 # 두고 쓰면 기본 동작(Cmd+`)으로는 안 먹는다. 대신 이 키로 Cmd+` 는 못 만든다.
 # 보드 config.h 에 두면 process_grave_esc.c 가 그 헤더를 안 읽어 조용히 빠질 수 있다.
 add_compile_definitions(GRAVE_ESC_GUI_OVERRIDE)
-add_compile_definitions(RGB_MATRIX_ENABLE)
 
 # NKRO 와 확장키, 마우스키는 IF1 (hid_exk_if.c) 로 리포트 ID 를 나눠 쓴다
 add_compile_definitions(NKRO_ENABLE)

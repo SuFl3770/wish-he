@@ -25,11 +25,13 @@
 #ifdef _USE_HW_KEYS
 
 #include "cli.h"
+#if !defined(HW_MCU_CH32V305)
 #include "hpm_adc16_drv.h"
 #include "hpm_gpio_drv.h"
 #include "hpm_clock_drv.h"
 #include "hpm_interrupt.h"
 #include "hpm_soc_feature.h"
+#endif
 
 /* keyboards/<모델>/layout.h — tools/gen_keymap.py 가 KLE 에서 생성한다 */
 #include "layout.h"
@@ -48,10 +50,27 @@
  * 스텝당 1비트만 바뀌어 인접 채널 크로스토크가 적다. 9번째 원소는 마지막 스텝에서
  * "다음 주소"를 미리 쓰기 위한 되돌이값이다 (0번 스텝 주소와 같아야 한다).
  */
+#if defined(HW_BOARD_RAVEN61_HE)
+/* Raven61 은 행 번호가 곧 MUX 열 번호(PC2..0 = 0..7)다 */
+static const uint8_t mux_addr[KEYS_STEP_MAX + 1] =
+{
+  0, 1, 2, 3, 4, 5, 6, 7,   0
+};
+
+/*
+ * 그레이 코드 스캔 순서 — 스텝 전환 시 PC0..PC2 중 1비트만 바뀌어 MUX 전환 글리치를 줄인다.
+ * 원소 값이 곧 논리 행 번호(0..7)이므로 raw[row][ch] · layout.h · 0x20300 슬롯 번호가 그대로 유지된다.
+ */
+static const uint8_t scan_order[KEYS_STEP_MAX + 1] =
+{
+  0, 1, 3, 2, 6, 7, 5, 4,   0
+};
+#else
 static const uint8_t mux_addr[KEYS_STEP_MAX + 1] =
 {
   6, 7, 5, 4, 0, 1, 3, 2,   6
 };
+#endif
 
 /*
  * ADC 시퀀스 채널 · 아날로그 패드 · MUX 주소 핀.
@@ -68,6 +87,7 @@ static const uint8_t mux_addr[KEYS_STEP_MAX + 1] =
 static const uint8_t adc0_seq_ch[KEYS_SEQ_LEN] = HW_KEYS_ADC0_SEQ_CH;
 static const uint8_t adc1_seq_ch[KEYS_SEQ_LEN] = HW_KEYS_ADC1_SEQ_CH;
 
+#if !defined(HW_MCU_CH32V305)
 #define KEYS_ANALOG_PAD_FIRST   HW_KEYS_ANALOG_PAD_FIRST
 #define KEYS_ANALOG_PAD_CNT     HW_KEYS_ANALOG_PAD_CNT
 
@@ -78,6 +98,7 @@ static const uint8_t adc1_seq_ch[KEYS_SEQ_LEN] = HW_KEYS_ADC1_SEQ_CH;
 
 /* PIOC 의 ALT3 = "패드를 SoC 쪽에 넘긴다". PIOC 를 안 건드리면 IOC 설정이 먹지 않는다. */
 #define KEYS_PIOC_SOC_CTRL      IOC_PAD_FUNC_CTL_ALT_SELECT_SET(3)
+#endif
 
 /*
  * 세틀링 — 주소를 쓴 뒤 아날로그가 안정될 때까지.
@@ -224,7 +245,12 @@ static uint32_t sample_cycles = KEYS_SAMPLE_CYCLES;
  *   잡는다. 문턱은 언제 칠할지만 정한다. 그래서 여기서 지킬 것은 알고리즘이 아니라
  *   **문구**다. 아래 `keys cal` 안내 참고.
  */
+#if defined(HW_BOARD_RAVEN61_HE)
+/* Raven61 실측 스트로크 범위 515~770 카운트(12비트, custom-firmware.md §10.4) */
+#define KEYS_CAL_STROKE_MIN     (350 * KEYS_ACC_CNT)
+#else
 #define KEYS_CAL_STROKE_MIN     (500 * KEYS_ACC_CNT)
+#endif
 
 /*
  * 보정 종료 제스처. 터미널 없이 키보드만 있을 때도 끝낼 수 있어야 한다.
@@ -531,6 +557,14 @@ static const keys_switch_t keys_switch[] =
    *   빼면서 번호가 한 칸씩 밀렸다. 그래서 설정 기록의 버전을 8 로 올린다 —
    *   안 올리면 사용자가 배정해 둔 스위치가 조용히 옆 것으로 바뀐다.
    */
+#if defined(HW_BOARD_RAVEN61_HE)
+  /* Raven61 순정 실측 평균 ~710 카운트(650~770, custom-firmware.md §10.4) */
+  { "GEON RAW HE",      340, 710 * KEYS_ACC_CNT, 160, 720, curve_geon_raw_he },
+  { "Gateron Jade",     350, 700 * KEYS_ACC_CNT, 120, 700, curve_gateron_jade },
+  { "Gateron Jade Pro", 350, 700 * KEYS_ACC_CNT, 120, 700, curve_gateron_jade },
+  { "Gateron KS-20",    410, 760 * KEYS_ACC_CNT, 102, 905, curve_gateron_ks20 },
+  { "Gateron Fox",      400, 750 * KEYS_ACC_CNT, 120, 800, curve_gateron_fox },
+#else
   { "GEON RAW HE",      340, 838 * KEYS_ACC_CNT, 160, 720, curve_geon_raw_he },
 
   /*
@@ -546,6 +580,7 @@ static const keys_switch_t keys_switch[] =
   { "Gateron Jade Pro", 350, 731 * KEYS_ACC_CNT, 120, 700, curve_gateron_jade },
   { "Gateron KS-20",    410, 857 * KEYS_ACC_CNT, 102, 905, curve_gateron_ks20 },
   { "Gateron Fox",      400, 836 * KEYS_ACC_CNT, 120, 800, curve_gateron_fox },
+#endif
 };
 
 /*
@@ -672,8 +707,12 @@ typedef struct
 
   uint8_t  noise_pp;                    /* 실측 잡음 폭 — 데드존 자동값의 근거 */
   uint8_t  flags;                       /* bit0 = 보정됨 */
+#if defined(HW_MCU_CH32V305)
+  uint8_t  rsv[2];
+#else
   uint8_t  rsv[10];
-} keys_key_cal_t;                       /* 16 바이트 x 64 키 = 1024 B */
+#endif
+} keys_key_cal_t;
 
 /*
  * ── 커스텀 스위치 정의 ───────────────────────────────────────────────────
@@ -742,19 +781,12 @@ typedef struct
 
   uint8_t  sw_type;        /* 스위치 종류 인덱스 */
   uint8_t  rt_flags;       /* KEYS_RT_* */
-
-  /*
-   * 예약. **쓸 곳을 정해 두고 잡는다.**
-   *
-   *   여기 있던 gen_travel_um 을 걷어냈다 — 일반형의 행정을 키마다 정하는 값이었는데,
-   *   이제 그 일은 커스텀 스위치 슬롯이 한다(자속을 0 으로 두면 그 행정의 직선이다).
-   *   같은 일을 하는 길이 둘이면 하나는 반드시 낡는다.
-   *
-   *   빠진 2바이트를 rsv 로 메워 **24바이트를 지킨다.** 크기가 그대로면 다음에 2바이트
-   *   짜리 항목을 더할 때 버전을 안 올려도 된다 — 둘째 입력지점(2B), SOCD 짝·모드(2B).
-   */
+#if defined(HW_MCU_CH32V305)
+  uint8_t  rsv[2];
+#else
   uint8_t  rsv[10];
-} keys_key_set_t;          /* 24 바이트 x 64 키 = 1536 B */
+#endif
+} keys_key_set_t;
 
 /* 프로파일 한 벌 */
 typedef struct
@@ -917,11 +949,18 @@ static inline keys_key_cal_t  *KC(uint32_t i)   { return &cal_st.key[i]; }
  *   컴파일러 눈에는 아무도 쓰지 않는 배열이라, -O2 에서는 읽기를 합치거나 루프 밖으로
  *   끌어낼 수 있다. 특히 "채워질 때까지 기다리는" 회전은 volatile 없이는 성립하지 않는다.
  */
+#if defined(HW_MCU_CH32V305)
+/* CH32V305 듀얼 동시 ADC (ADC1 하위 16b | ADC2 상위 16b) DMA 버퍼 */
+static volatile uint32_t adc_dual_buf[KEYS_SEQ_LEN];
+static int16_t           adc1_cal = 0;
+static int16_t           adc2_cal = 0;
+#else
 ATTR_PLACE_AT_NONCACHEABLE_BSS __attribute__((aligned(ADC_SOC_DMA_ADDR_ALIGNMENT)))
 static volatile uint32_t adc0_buf[KEYS_SEQ_LEN];
 
 ATTR_PLACE_AT_NONCACHEABLE_BSS __attribute__((aligned(ADC_SOC_DMA_ADDR_ALIGNMENT)))
 static volatile uint32_t adc1_buf[KEYS_SEQ_LEN];
+#endif
 
 
 /*
@@ -993,7 +1032,11 @@ static keys_thr_t thr[KEYS_MAX];
 static uint32_t stroke_recip[KEYS_MAX];
 
 static void            keysInitPins(void);
+#if defined(HW_MCU_CH32V305)
+static bool            keysInitAdcCh32(void);
+#else
 static bool            keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_t *buf);
+#endif
 static bool            keysSetSampleCycles(uint32_t cycles);
 static ATTR_RAMFUNC void keysTrack(uint32_t step);
 static inline void     keysFilter(uint32_t step, uint32_t ch, uint32_t packed);
@@ -1233,7 +1276,11 @@ static keys_lat_t lat_host;   /* T2->T3 */
  * ★ 다 차면 멈춘다. 순환시키면 "몇 번째 표본" 이라는 축이 흐려진다 — 지우고, 정한
  *   횟수만큼 두드리고, 읽는다.
  */
+#if defined(HW_MCU_CH32V305)
+#define KEYS_LAT_LOG_MAX   32
+#else
 #define KEYS_LAT_LOG_MAX   400
+#endif
 
 typedef struct
 {
@@ -1443,6 +1490,10 @@ bool keysInit(void)
   bool ret = true;
 
 
+#if defined(HW_MCU_CH32V305)
+  keysInitPins();
+  if (keysInitAdcCh32() == false) ret = false;
+#else
   clock_add_to_group(clock_adc0, 0);
   clock_add_to_group(clock_adc1, 0);
   clock_set_adc_source(clock_adc0, clk_adc_src_ahb0);
@@ -1452,6 +1503,7 @@ bool keysInit(void)
 
   if (keysInitAdc(HPM_ADC0, adc0_seq_ch, adc0_buf) == false) ret = false;
   if (keysInitAdc(HPM_ADC1, adc1_seq_ch, adc1_buf) == false) ret = false;
+#endif
 
   is_init = ret;
 
@@ -1509,6 +1561,183 @@ bool keysInit(void)
   return ret;
 }
 
+#if defined(HW_MCU_CH32V305)
+
+static inline void keysMuxWrite(uint8_t addr)
+{
+  /* PC0..PC2 를 원자적으로 갱신. PC3(INH)은 항상 0 을 유지한다. */
+  uint32_t a = addr & 0x07U;
+  GPIOC->BSHR = ((~a & 0x07U) << 16) | a;
+}
+
+static inline uint8_t keysCh32SampleCode(uint32_t cycles)
+{
+  if (cycles <= 2)  return ADC_SampleTime_1Cycles5;
+  if (cycles <= 8)  return ADC_SampleTime_7Cycles5;
+  if (cycles <= 14) return ADC_SampleTime_13Cycles5;
+  if (cycles <= 29) return ADC_SampleTime_28Cycles5;
+  if (cycles <= 42) return ADC_SampleTime_41Cycles5;
+  if (cycles <= 56) return ADC_SampleTime_55Cycles5;
+  if (cycles <= 72) return ADC_SampleTime_71Cycles5;
+  return ADC_SampleTime_239Cycles5;
+}
+
+static void keysInitPins(void)
+{
+  GPIO_InitTypeDef gpio = {0};
+
+  RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOC, ENABLE);
+
+  /* 아날로그 입력: PA0, PA1, PA2, PA3, PA4, PA6, PA7 + PC4 */
+  gpio.GPIO_Pin  = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3 |
+                   GPIO_Pin_4 | GPIO_Pin_6 | GPIO_Pin_7;
+  gpio.GPIO_Mode = GPIO_Mode_AIN;
+  GPIO_Init(GPIOA, &gpio);
+
+  gpio.GPIO_Pin  = GPIO_Pin_4;
+  gpio.GPIO_Mode = GPIO_Mode_AIN;
+  GPIO_Init(GPIOC, &gpio);
+
+  /* MUX 주소 PC0..PC2 + 공통 INH PC3 (항상 0) */
+  GPIO_ResetBits(GPIOC, GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3);
+  gpio.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3;
+  gpio.GPIO_Mode  = GPIO_Mode_Out_PP;
+  gpio.GPIO_Speed = GPIO_Speed_50MHz;
+  GPIO_Init(GPIOC, &gpio);
+
+  keysMuxWrite(mux_addr[0]);
+}
+
+static void keysInitDmaCh32(void)
+{
+  DMA_InitTypeDef dma = {0};
+
+  RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+
+  DMA_DeInit(DMA1_Channel1);
+  dma.DMA_PeripheralBaseAddr = (uint32_t)&ADC1->RDATAR;
+  dma.DMA_MemoryBaseAddr     = (uint32_t)adc_dual_buf;
+  dma.DMA_DIR                = DMA_DIR_PeripheralSRC;
+  dma.DMA_BufferSize         = KEYS_SEQ_LEN;
+  dma.DMA_PeripheralInc      = DMA_PeripheralInc_Disable;
+  dma.DMA_MemoryInc          = DMA_MemoryInc_Enable;
+  dma.DMA_PeripheralDataSize = DMA_PeripheralDataSize_Word;
+  dma.DMA_MemoryDataSize     = DMA_MemoryDataSize_Word;
+  dma.DMA_Mode               = DMA_Mode_Circular;
+  dma.DMA_Priority           = DMA_Priority_VeryHigh;
+  dma.DMA_M2M                = DMA_M2M_Disable;
+  DMA_Init(DMA1_Channel1, &dma);
+  DMA_Cmd(DMA1_Channel1, ENABLE);
+}
+
+static bool keysInitAdcCh32(void)
+{
+  ADC_InitTypeDef cfg = {0};
+  uint8_t         st  = keysCh32SampleCode(sample_cycles);
+
+  RCC_APB2PeriphClockCmd(RCC_APB2Periph_ADC1 | RCC_APB2Periph_ADC2, ENABLE);
+  /*
+   * 순정 Raven61 과 동일한 ADC 클럭 (custom-firmware.md §10.1):
+   *   PCLK2 = HCLK = 144 MHz, ADCCLK = PCLK2 / 8 = 18 MHz, 13.5 cyc.
+   *   ADC1+ADC2 4+4 동시 변환 = 4 x 26 / 18 MHz = 5.78 us/step -> 8 kHz+ 스캔 확보.
+   */
+  RCC_PCLK2Config(RCC_HCLK_Div1);
+  RCC_ADCCLKConfig(RCC_PCLK2_Div8);
+
+  ADC_DeInit(ADC1);
+  ADC_DeInit(ADC2);
+
+  cfg.ADC_Mode               = ADC_Mode_RegSimult;
+  cfg.ADC_ScanConvMode       = ENABLE;
+  cfg.ADC_ContinuousConvMode = DISABLE;
+  cfg.ADC_ExternalTrigConv   = ADC_ExternalTrigConv_None;
+  cfg.ADC_DataAlign          = ADC_DataAlign_Right;
+  cfg.ADC_NbrOfChannel       = KEYS_SEQ_LEN;
+  cfg.ADC_OutputBuffer       = ADC_OutputBuffer_Disable;
+  cfg.ADC_Pga                = ADC_Pga_1;
+
+  ADC_Init(ADC1, &cfg);
+  ADC_Init(ADC2, &cfg);
+
+  for (uint8_t i = 0; i < KEYS_SEQ_LEN; i++)
+  {
+    ADC_RegularChannelConfig(ADC1, adc0_seq_ch[i], i + 1, st);
+    ADC_RegularChannelConfig(ADC2, adc1_seq_ch[i], i + 1, st);
+  }
+
+  /* 보정은 DMA·슬레이브 외부 트리거를 켜기 전에 수행한다 */
+  ADC_Cmd(ADC1, ENABLE);
+  ADC_BufferCmd(ADC1, DISABLE);
+  ADC_ResetCalibration(ADC1);
+  while (ADC_GetResetCalibrationStatus(ADC1)) {}
+  ADC_StartCalibration(ADC1);
+  while (ADC_GetCalibrationStatus(ADC1)) {}
+  adc1_cal = Get_CalibrationValue(ADC1);
+
+  ADC_Cmd(ADC2, ENABLE);
+  ADC_BufferCmd(ADC2, DISABLE);
+  ADC_ResetCalibration(ADC2);
+  while (ADC_GetResetCalibrationStatus(ADC2)) {}
+  ADC_StartCalibration(ADC2);
+  while (ADC_GetCalibrationStatus(ADC2)) {}
+  adc2_cal = Get_CalibrationValue(ADC2);
+
+  /* 슬레이브 ADC2 는 외부 트리거 비트를 켜야 ADC1 SW 트리거에 동시 기동한다 */
+  ADC_DMACmd(ADC1, ENABLE);
+  ADC_ExternalTrigConvCmd(ADC2, ENABLE);
+
+  keysInitDmaCh32();
+  return true;
+}
+
+static __attribute__((unused)) bool keysSetSampleCycles(uint32_t cycles)
+{
+  uint8_t st;
+
+  if (cycles == 0 || cycles > 255) return false;
+  sample_cycles = cycles;
+  st = keysCh32SampleCode(sample_cycles);
+
+  for (uint8_t i = 0; i < KEYS_SEQ_LEN; i++)
+  {
+    ADC_RegularChannelConfig(ADC1, adc0_seq_ch[i], i + 1, st);
+    ADC_RegularChannelConfig(ADC2, adc1_seq_ch[i], i + 1, st);
+  }
+  return true;
+}
+
+static inline uint32_t keysCh32Clamp12(int32_t v)
+{
+  if (v < 0)    return 0;
+  if (v > 4095) return 4095;
+  return (uint32_t)v;
+}
+
+static inline void keysAdcTrigger(void)
+{
+  ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+}
+
+static inline void keysReadStep(uint32_t *snap)
+{
+  for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
+  {
+    uint32_t w  = adc_dual_buf[i];
+    uint32_t v1 = keysCh32Clamp12((int32_t)(w & 0xFFFFU) + adc1_cal);
+    uint32_t v2 = keysCh32Clamp12((int32_t)(w >> 16)     + adc2_cal);
+
+    snap[i]                = KEYS_RAW_IN(v1 << KEYS_RAW_SHIFT);
+    snap[KEYS_SEQ_LEN + i] = KEYS_RAW_IN(v2 << KEYS_RAW_SHIFT);
+  }
+}
+
+#else
+
+static inline void keysMuxWrite(uint8_t addr)
+{
+  gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, addr);
+}
+
 static void keysInitPins(void)
 {
   /* 아날로그 입력 — PB00~PB15 */
@@ -1530,7 +1759,7 @@ static void keysInitPins(void)
   }
 
   gpio_enable_port_output_with_mask(HPM_GPIO0, KEYS_MUX_GPIO_PORT, KEYS_MUX_PIN_MASK);
-  gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, mux_addr[0]);
+  keysMuxWrite(mux_addr[0]);
 }
 
 static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_t *buf)
@@ -1543,39 +1772,6 @@ static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_
   adc16_get_default_config(&cfg);
   cfg.res         = adc16_res_12_bits;
   cfg.conv_mode   = adc16_conv_mode_sequence;
-  /*
-   * ADC 클럭 = AHB0(133MHz) / 이 값. 변환 한 번은 `sample_cycle + 21` 클럭이다
-   * (SDK 의 ADC16_SOC_MAX_CONV_CLK_NUM 과 실측이 맞는다).
-   *
-   * ★ 3 이 최적점이다 — 2026-08-17 에 셋을 다 재 봤다.
-   *
-   *     div  ADC클럭   ADC변환   스캔   잡음 p-p (평균/최대)
-   *      4   33.3MHz   23.75us   29us      47 / 55
-   *      3   44.4MHz   19.12us   26us      42 / 53     ← 빠르고 조용하다
-   *      2   66.7MHz   14.50us   25us      47 / 63     ← 최대가 나빠진다
-   *
-   *   4 -> 3 은 **스캔이 13% 빨라지면서 잡음도 11% 준다.** 2 로 더 가면 스캔 이득은
-   *   거의 없고(26->25us) 최대 잡음만 커진다 — SAR 정착 여유가 모자라기 시작하는 것으로
-   *   보인다.
-   *
-   * ★ 크로스토크도 확인했다 (한 키를 끝까지 누른 채 64셀을 비교).
-   *
-   *   결합은 **같은 ch 의 다른 스텝**으로 간다 — 같은 아날로그 배선이니 시퀀스가 아니라
-   *   mux 스텝 사이다. 2,470 카운트를 누를 때 최대 결합이
-   *
-   *     div 4  +8.5 (0.35%)      div 3  +10.0 (0.40%)
-   *
-   *   차이가 측정 산포 안이다. **클럭을 올려도 크로스토크가 의미 있게 안 는다.**
-   *   절대값도 10카운트 = 0.016mm 로 잡음 바닥(p-p 42 = 0.067mm) 밑이다.
-   *
-   * ★ 규격 확인 — **44.4MHz 는 안이다.** 공표 사양이 12비트 4 MSPS 이고, SDK 가
-   *   12비트 변환을 `adc16_res_12_bits = 14` 클럭으로 잡는다. 4 MSPS = 250ns 이므로
-   *   그 처리량을 내려면 ADC 클럭이 최소 **~56MHz** 는 되어야 한다. 44.4 는 26% 여유고,
-   *   66.7 은 그 선을 넘는다 — div 2 에서 p-p 최대만 나빠진 것과 정확히 맞는다.
-   *
-   *   (데이터시트 원본은 못 구해 공표 사양에서 역산한 것이다. 원본을 보게 되면
-   *    ADC16 최대 입력 클럭 수치로 이 줄을 대체할 것.)
-   */
   cfg.adc_clk_div = 3;
   cfg.sel_sync_ahb = false;
   cfg.adc_ahb_en  = true;          /* 시퀀스 모드는 AHB 라이터가 필요하다 */
@@ -1583,26 +1779,6 @@ static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_
   if (adc16_init(ptr, &cfg) != status_success) return false;
 
   adc16_get_channel_default_config(&ch_cfg);
-  /*
-   * 샘플 조리개. 보드가 HW_KEYS_SAMPLE_CYCLES 로 바꿀 수 있다 (기본 5).
-   *
-   * ★ **잡음에는** 늘려도 소용없다 — 재 봤다 (2026-08-17).
-   *
-   *   5 -> 16 으로 3.2배 넓혀 60초씩 두 번 (스캔 150만 회) 쟀는데 잡음이 그대로였다.
-   *
-   *     조리개 5   p-p 평균 47, 최대 55,  스캔 29us
-   *     조리개 16  p-p 평균 47, 최대 53,  스캔 39us   ← 34% 느려지고 잡음은 그대로
-   *
-   *   즉 우리 잡음 바닥은 S/H 정착이나 소스 임피던스가 아니다. 센서 자체의 출력
-   *   잡음과 저주파 성분(드리프트·전원)이 지배한다. ADC 쪽을 아무리 손봐도 안 준다.
-   *
-   *   ★ 그러니 잡음 때문에 여기를 다시 올리려면 **먼저 잡음 출처가 바뀌었다는 근거**가
-   *     있어야 한다. 스캔율만 잃는다.
-   *
-   * ★ **채널 사이 번짐에는 듣는다.** 센서 출력 커패시터가 크면 샘플 커패시터가 남긴
-   *   앞 채널 전하가 다음 채널에 남는다. 그런 보드는 config.h 에서 올린다 —
-   *   wish40-he 가 16 이고, 측정은 그쪽 config.h 에 있다.
-   */
   ch_cfg.sample_cycle = sample_cycles;
   for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
   {
@@ -1614,36 +1790,16 @@ static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_
   seq_cfg.seq_len    = KEYS_SEQ_LEN;
   seq_cfg.sw_trig_en = true;       /* 스캔 루프가 직접 트리거한다 */
   seq_cfg.hw_trig_en = false;
-
-  /*
-   * ★ 이름에 속으면 안 된다.
-   *   CONT_EN    = "트리거 한 번에 큐 끝까지 진행" — 우리가 원하는 것
-   *   RESTART_EN = "끝나면 다시 처음부터" (CONT_EN 과 같이 켤 때만 의미)
-   *
-   *   CONT_EN 을 끄면 트리거 1회에 변환이 딱 1개만 일어나고 멈춘다.
-   *   그러면 완료 인터럽트가 영영 오지 않아 스캔이 통째로 타임아웃한다.
-   */
   seq_cfg.cont_en    = true;
   seq_cfg.restart_en = false;
   for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
   {
     seq_cfg.queue[i].ch = seq_ch[i];
-
-    /*
-     * ★ SEQ_INT_EN 은 시퀀스 전체가 아니라 "이 큐 원소가 끝나면 알려라" 다.
-     *   전부 false 로 두면 완료 인터럽트가 영영 오지 않는다 (스캔이 통째로 타임아웃).
-     *   마지막 원소에만 켜서 시퀀스 끝에 한 번만 받는다.
-     */
     seq_cfg.queue[i].seq_int_en = (i == (KEYS_SEQ_LEN - 1));
   }
   if (adc16_set_seq_config(ptr, &seq_cfg) != status_success) return false;
 
   memset(&dma_cfg, 0, sizeof(dma_cfg));
-
-  /*
-   * ADC 는 시스템 버스로 쓰므로 코어 로컬 주소(ILM/DLM)가 아니라 시스템 주소를 줘야 한다.
-   * AXI SRAM 이면 변환이 항등이지만, 버퍼를 옮겼을 때 조용히 깨지는 걸 막는다.
-   */
   dma_cfg.start_addr          = (uint32_t *)core_local_mem_to_sys_address(0, (uint32_t)buf);
   dma_cfg.buff_len_in_4bytes  = KEYS_SEQ_LEN;
   dma_cfg.stop_pos            = 0;
@@ -1656,7 +1812,7 @@ static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_
   return true;
 }
 
-static bool keysSetSampleCycles(uint32_t cycles)
+static __attribute__((unused)) bool keysSetSampleCycles(uint32_t cycles)
 {
   adc16_channel_config_t ch_cfg;
 
@@ -1675,6 +1831,23 @@ static bool keysSetSampleCycles(uint32_t cycles)
   }
   return true;
 }
+
+static inline void keysAdcTrigger(void)
+{
+  adc16_trigger_seq_by_sw(HPM_ADC0);
+  adc16_trigger_seq_by_sw(HPM_ADC1);
+}
+
+static inline void keysReadStep(uint32_t *snap)
+{
+  for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
+  {
+    snap[i]                = KEYS_RAW_IN(adc0_buf[i]);
+    snap[KEYS_SEQ_LEN + i] = KEYS_RAW_IN(adc1_buf[i]);
+  }
+}
+
+#endif
 
 
 
@@ -1737,8 +1910,12 @@ static inline void keysSettle(void)
  */
 static inline void keysDmaArm(void)
 {
+#if defined(HW_MCU_CH32V305)
+  DMA1->INTFCR = DMA1_FLAG_TC1 | DMA1_FLAG_TE1;
+#else
   adc0_buf[KEYS_SEQ_LEN - 1] = 0;
   adc1_buf[KEYS_SEQ_LEN - 1] = 0;
+#endif
 }
 
 static inline bool keysWaitDma(void)
@@ -1752,6 +1929,17 @@ static inline bool keysWaitDma(void)
     return false;
   }
 
+#if defined(HW_MCU_CH32V305)
+  while ((DMA1->INTFR & DMA1_FLAG_TC1) == 0)
+  {
+    if (++spin > KEYS_WAIT_LIMIT)
+    {
+      timeout_cnt++;
+      keysInitDmaCh32();   /* 순환 포인터를 0 번으로 재동기 */
+      return false;
+    }
+  }
+#else
   while (adc0_buf[KEYS_SEQ_LEN - 1] == 0 || adc1_buf[KEYS_SEQ_LEN - 1] == 0)
   {
     if (++spin > KEYS_WAIT_LIMIT)
@@ -1760,6 +1948,7 @@ static inline bool keysWaitDma(void)
       return false;
     }
   }
+#endif
   return true;
 }
 
@@ -1769,7 +1958,11 @@ static inline bool keysWaitDma(void)
  * 밴드보다 크게 움직일 때만 출력이 따라간다. 큰 변화는 같은 샘플에서 즉시 반영되므로
  * 지연이 없다. 밴드 안쪽 잔파도는 출력에 아예 나타나지 않는다.
  */
+#if defined(HW_MCU_CH32V305)
+static inline __attribute__((always_inline)) void keysFilter(uint32_t step, uint32_t ch, uint32_t packed)
+#else
 static inline void keysFilter(uint32_t step, uint32_t ch, uint32_t packed)
+#endif
 {
   uint16_t v12 = (uint16_t)((packed & 0xFFFF) >> KEYS_RAW_SHIFT);
   int32_t  v;
@@ -2592,7 +2785,11 @@ ATTR_RAMFUNC static inline uint32_t keysRtZone(uint32_t idx, uint16_t cnt)
  *   - 온도 드리프트 -> 위로 새면 즉시, 아래로 새면 천천히 따라간다
  *   - 개체 편차     -> 셀마다 제 기준을 갖는다
  */
+#if defined(HW_MCU_CH32V305)
+ATTR_RAMFUNC __attribute__((optimize("O2"))) static void keysTrack(uint32_t step)
+#else
 ATTR_RAMFUNC static void keysTrack(uint32_t step)
+#endif
 {
   bool     do_drift = drift_due;
   uint16_t was      = pressed[step];   /* T1 판정용 — 이 스텝에서 뒤집혔나 */
@@ -2874,7 +3071,11 @@ ATTR_RAMFUNC static void keysTrack(uint32_t step)
  *
  *   ILM 은 코어에 붙어 있어 캐시를 타지 않는다. 128KB 중 1KB 도 안 쓰고 있었다.
  */
+#if defined(HW_MCU_CH32V305)
+ATTR_RAMFUNC __attribute__((optimize("O2"))) bool keysUpdate(void)
+#else
 ATTR_RAMFUNC bool keysUpdate(void)
+#endif
 {
 #if _USE_HW_PERF_STAT
   uint32_t t_begin;
@@ -2912,6 +3113,49 @@ ATTR_RAMFUNC bool keysUpdate(void)
    *   ADC 설정도 잡음도 건드리지 않는다 — 순서만 바꾼다.
    */
   uint32_t snap[KEYS_CH_MAX];
+
+#if defined(HW_MCU_CH32V305) && defined(HW_BOARD_RAVEN61_HE)
+  /*
+   * ★ CH32V305 8 kHz+ 이중 파이프라인 (그레이 코드 MUX 순서):
+   *   DMA 완료 직후 다음 MUX 주소를 먼저 걸고, 방금 읽은 스텝의 ReadStep + Filter + Track
+   *   (~7.5 us) 을 다음 MUX 의 정착 시간 안에 숨긴다. 추가 정착만 keysSettle() 로 채우면
+   *   정착 ~9 us+ 를 확보하면서도 8스텝 전체가 ~118 us (약 8.4 kHz) 안에 돈다.
+   */
+  keysMuxWrite(scan_order[0]);
+
+  for (uint32_t k = 0; k < KEYS_STEP_MAX; k++)
+  {
+    uint32_t step = scan_order[k];
+    uint32_t next = scan_order[k + 1];
+
+    keysSettle();
+    keysDmaArm();
+    keysAdcTrigger();
+
+    if (keysWaitDma() == false)
+    {
+      ret = false;
+      break;
+    }
+
+    /* ★ 다음 MUX 주소를 즉시 건다 — 아래 처리 시간이 곧 MUX 정착 시간이다 */
+    keysMuxWrite(next);
+
+    keysReadStep(snap);
+    if (inject_mask[step]) keysInject(step, snap);
+
+    for (uint32_t i = 0; i < KEYS_CH_MAX; i++) keysFilter(step, i, snap[i]);
+    if (is_calibrated)
+    {
+      keysTrack(step);
+    }
+    else
+    {
+      /* 부팅 초기 캘리브레이션 중에는 keysTrack 이 안 돌므로 동등한 정착 시간(~4.5 us)을 채운다 */
+      for (uint32_t w = 0; w < 100; w++) { __asm volatile ("nop"); }
+    }
+  }
+#else
   uint32_t hold     = 0;        /* 처리 대기 중인 스텝 */
   bool     has_hold = false;
 
@@ -2921,14 +3165,13 @@ ATTR_RAMFUNC bool keysUpdate(void)
      * 주소는 직전 반복 끝에서 이미 걸어 뒀다. 같은 값을 다시 쓰는 셈이지만 80ns 고,
      * 타임아웃으로 루프를 중간에 빠져나갔을 때 다음 스캔이 제자리를 찾는다.
      */
-    gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, mux_addr[step]);
+    keysMuxWrite(mux_addr[step]);
     keysSettle();
 
     /* 마지막 칸을 비워 둔다 — 여기가 채워지면 이번 스텝의 값이 다 온 것이다 */
     keysDmaArm();
 
-    adc16_trigger_seq_by_sw(HPM_ADC0);
-    adc16_trigger_seq_by_sw(HPM_ADC1);
+    keysAdcTrigger();
 
     /* ── 여기부터 변환이 끝날 때까지가 공짜 시간이다 ── */
     if (has_hold)
@@ -2946,13 +3189,9 @@ ATTR_RAMFUNC bool keysUpdate(void)
     }
 
     /* ★ 다음 주소를 결과 뜨기 전에 — 세틀링이 복사와 겹친다 */
-    gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, mux_addr[step + 1]);
+    keysMuxWrite(mux_addr[step + 1]);
 
-    for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
-    {
-      snap[i]               = KEYS_RAW_IN(adc0_buf[i]);
-      snap[KEYS_SEQ_LEN + i] = KEYS_RAW_IN(adc1_buf[i]);
-    }
+    keysReadStep(snap);
 
     /* 주입 중인 셀만 갈아 끼운다 — 스텝당 분기 하나다 */
     if (inject_mask[step]) keysInject(step, snap);
@@ -2967,6 +3206,7 @@ ATTR_RAMFUNC bool keysUpdate(void)
     for (uint32_t i = 0; i < KEYS_CH_MAX; i++) keysFilter(hold, i, snap[i]);
     if (is_calibrated) keysTrack(hold);
   }
+#endif
 
   /*
    * 스캔이 죽어 있으면 전 키를 놓는다 — 위 KEYS_TIMEOUT_SAFE_MS 주석 참고.
@@ -3378,7 +3618,7 @@ bool keysGetPressed(uint16_t row, uint16_t col)
  */
 static bool keysComboHeld(uint8_t kc1, uint8_t kc2);
 
-static bool keysCliKeep(void)
+static __attribute__((unused)) bool keysCliKeep(void)
 {
   if (cliKeepLoop() == false) return false;
 
@@ -3816,7 +4056,7 @@ static void keysCalRejectOutlier(void)
          *   그 키의 진짜 무압값은 이미 갖고 있다 — 보정의 `cal_max` 가 바로 그것이다.
          *   보정을 안 한 키에만 중앙값으로 물러선다.
          */
-        if ((KC(i)->flags & 0x01) && KC(i)->cal_max > 0)
+        if ((KC(i)->flags & 0x03) == 0x01 && KC(i)->cal_max > 0)
         {
           to  = KC(i)->cal_max;
           src = "보정 무압값";
@@ -3893,6 +4133,63 @@ static bool keysBlobValid(const void *p, uint32_t len, uint32_t magic, uint16_t 
  *   때만 쓰는 **차가운 6KB** 라 조금 느린 메모리로 보내기에 딱 맞다.
  *   (스캔·판정이 쓰는 것은 하나도 안 옮긴다 — 거기는 TCM 이어야 한다.)
  */
+#if defined(HW_MCU_CH32V305)
+/* CH32V305 는 D-Cache 가 없고 내장 플래시가 0x08000000 에 직결되어 있어 6.3KB 임시 버퍼 없이 검증한다 */
+static bool keysBlobLoad(void *dst, uint32_t len, uint32_t magic, uint16_t ver,
+                         uint32_t addr_a, uint32_t addr_b)
+{
+  bool     found = false;
+  uint32_t best  = 0;
+
+  for (uint32_t i = 0; i < 2; i++)
+  {
+    const void *p = (const void *)(BOARD_FLASH_BASE_ADDRESS + ((i == 0) ? addr_a : addr_b));
+    uint32_t    seq;
+
+    if (keysBlobValid(p, len, magic, ver) == false) continue;
+
+    seq = ((const keys_hdr_t *)p)->seq;
+    if (found == false || seq > best)
+    {
+      memcpy(dst, p, len);
+      best  = seq;
+      found = true;
+    }
+  }
+  return found;
+}
+
+static bool keysBlobSave(void *src, uint32_t len, uint32_t magic, uint16_t ver,
+                         uint32_t addr_a, uint32_t addr_b, uint32_t sectors)
+{
+  const void *pa    = (const void *)(BOARD_FLASH_BASE_ADDRESS + addr_a);
+  const void *pb    = (const void *)(BOARD_FLASH_BASE_ADDRESS + addr_b);
+  keys_hdr_t *h     = (keys_hdr_t *)src;
+  uint32_t    addr  = addr_a;
+  uint32_t    seq_a = 0;
+  uint32_t    crc;
+
+  if (keysBlobValid(pa, len, magic, ver))
+  {
+    seq_a = ((const keys_hdr_t *)pa)->seq;
+    addr  = addr_b;
+  }
+  if (keysBlobValid(pb, len, magic, ver))
+  {
+    if (((const keys_hdr_t *)pb)->seq >= seq_a) addr = addr_a;
+  }
+
+  h->seq++;
+  crc = keysBlobCrc(src, len);
+  memcpy((uint8_t *)src + len - sizeof(uint32_t), &crc, sizeof(crc));
+
+  if (flashErase(addr, sectors * HW_FLASH_SECTOR_SIZE) == false)
+  {
+    return false;
+  }
+  return flashWrite(addr, (const uint8_t *)src, len);
+}
+#else
 ATTR_PLACE_AT(".ahb_sram")
 static uint8_t keys_blob_tmp[sizeof(keys_set_t)];
 
@@ -3956,6 +4253,7 @@ static bool keysBlobSave(void *src, uint32_t len, uint32_t magic, uint16_t ver,
   }
   return flashWrite(addr, (const uint8_t *)src, len);
 }
+#endif
 
 #define KEYS_CAL_SECTORS   ((sizeof(keys_cal_t) + HW_FLASH_SECTOR_SIZE - 1) / HW_FLASH_SECTOR_SIZE)
 #define KEYS_SET_SECTORS   ((sizeof(keys_set_t) + HW_FLASH_SECTOR_SIZE - 1) / HW_FLASH_SECTOR_SIZE)
@@ -4115,6 +4413,58 @@ static void keysCfgFanout(void)
  *   대신 다음부터는 덜 버린다. keysBlobValid 가 기록마다 제 버전을 받으므로, 앞으로
  *   한 기록을 고쳐도 나머지 둘은 살아남는다.
  */
+#if defined(HW_BOARD_RAVEN61_HE)
+/*
+ * 순정 공장 보정표(0x08020300, 슬롯당 8B: {float scale; u8 state; u8 tag[3]=AA BB FF})를
+ * 소프트 부동소수 없이 정수 연산만으로 읽어 미보정 키에 채운다 (custom-firmware.md §10.4).
+ *
+ *   stroke_12b = scale * 800,  wish-he 눈금 = stroke_12b * KEYS_ACC_CNT (= scale * 2400).
+ *   flags = 0x03 (bit0 = 보정 유효, bit1 = 순정 scale 전용이라 cal_max 를 무압 기준값으로 쓰지 않음).
+ */
+static uint16_t keysDecodeStockScaleToAcc(uint32_t fbits)
+{
+  /* IEEE-754 양수 정규화 float [0.62, 1.24] 범위만 신뢰 (순정 부팅 검사와 동일) */
+  if (fbits < 0x3F1EB852UL || fbits > 0x3F9EB852UL) return 0;
+
+  int32_t  exp  = (int32_t)((fbits >> 23) & 0xFFU) - 127;
+  uint32_t mant = (fbits & 0x7FFFFFUL) | 0x800000UL;
+  uint64_t num  = (uint64_t)mant * (800U * KEYS_ACC_CNT);
+  int32_t  sh   = 23 - exp;
+  if (sh <= 0 || sh >= 32) return 0;
+  return (uint16_t)((num + (1ULL << (sh - 1))) >> sh);
+}
+
+static uint32_t keysImportStockCal(bool overwrite)
+{
+  const uint8_t *tbl = (const uint8_t *)0x08020300UL;
+  uint32_t       cnt = 0;
+
+  for (uint32_t i = 0; i < KEYS_MAX; i++)
+  {
+    uint32_t r = i / KEYS_CH_MAX;
+    uint32_t c = i % KEYS_CH_MAX;
+    if ((keys_present[r] & (1U << c)) == 0) continue;
+    if (!overwrite && (KC(i)->flags & 0x01)) continue;
+
+    const uint8_t *rec = tbl + i * 8U;
+    if (rec[5] != 0xAA || rec[6] != 0xBB || rec[7] != 0xFF) continue;
+
+    uint32_t fbits = (uint32_t)rec[0]
+                   | ((uint32_t)rec[1] << 8)
+                   | ((uint32_t)rec[2] << 16)
+                   | ((uint32_t)rec[3] << 24);
+    uint16_t stroke = keysDecodeStockScaleToAcc(fbits);
+    if (stroke < KEYS_CAL_STROKE_MIN) continue;
+
+    KC(i)->cal_max = stroke;
+    KC(i)->cal_min = 0;
+    KC(i)->flags   = 0x03;
+    cnt++;
+  }
+  return cnt;
+}
+#endif
+
 static bool keysCfgLoad(void)
 {
   bool cal_ok;
@@ -4123,6 +4473,10 @@ static bool keysCfgLoad(void)
   cal_ok = keysBlobLoad(&cal_st, sizeof(cal_st), KEYS_CAL_MAGIC, KEYS_CAL_VERSION,
                         HW_FLASH_CAL_A, HW_FLASH_CAL_B);
   if (cal_ok == false) keysCalDefault();
+#if defined(HW_BOARD_RAVEN61_HE)
+  /* 보정되지 않은 키는 순정 공장 보정표(0x08020300)에서 자동 보충한다 */
+  if (keysImportStockCal(false) > 0) cal_ok = true;
+#endif
 
   set_ok = keysBlobLoad(&set_st, sizeof(set_st), KEYS_SET_MAGIC, KEYS_SET_VERSION,
                         HW_FLASH_SET_A, HW_FLASH_SET_B);
@@ -4390,7 +4744,7 @@ static uint16_t keysUmToCnt(uint32_t i, uint16_t um)
   return (uint16_t)(((uint32_t)um * stroke) / travel);
 }
 
-static uint16_t keysCntToUm(uint32_t i, int32_t d)
+static __attribute__((unused)) uint16_t keysCntToUm(uint32_t i, int32_t d)
 {
   const keys_sw_ref_t *r = keysSwRefOf(i);
   uint32_t travel = r->travel_um;
@@ -5211,6 +5565,7 @@ void cliKeys(cli_args_t *args)
   }
 
 
+#if HW_KEYS_CLI >= 2
   /*
    * 래피드 트리거 조작.
    *
@@ -5660,6 +6015,18 @@ void cliKeys(cli_args_t *args)
     }
     ret = true;
   }
+#endif   /* HW_KEYS_CLI >= 2 (rt/lat/inject/info/show/layout/learn/sw) */
+
+#if defined(HW_BOARD_RAVEN61_HE)
+  if (args->argc == 2 && args->isStr(0, "cal") && args->isStr(1, "stock"))
+  {
+    uint32_t n = keysImportStockCal(true);
+    keysThrRebuild();
+    bool ok = keysCalSaveBlob();
+    cliPrintf("[%s] 순정 보정표(0x20300) %d 키 적용 및 저장\n", ok ? "OK" : "E_", (int)n);
+    ret = true;
+  }
+#endif
 
   if (args->argc == 1 && args->isStr(0, "cal"))
   {
@@ -5734,6 +6101,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 
+#if HW_KEYS_CLI >= 2
   if (args->argc == 3 && args->isStr(0, "key"))
   {
     uint32_t st  = (uint32_t)args->getData(1);
@@ -5851,6 +6219,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 #endif   /* _USE_HW_WS2812 — RGB 를 되살릴 때 `keys led` 도 같이 돌아온다 */
+#endif   /* HW_KEYS_CLI >= 2 (key/led) */
 
   /*
    * 입력지점·해제지점을 CLI 에서 바꾼다.
@@ -6026,6 +6395,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 
+#if HW_KEYS_CLI >= 2
   /*
    * 키 하나를 누르면 어느 셀이 얼마나 움직이는지 알려준다.
    * 64셀 <-> 실제 키 위치 표를 이걸로 만든다.
@@ -6383,6 +6753,7 @@ void cliKeys(cli_args_t *args)
     cliMoveDown(KEYS_STEP_MAX + 1);
     ret = true;
   }
+#endif   /* HW_KEYS_CLI >= 2 (map/noise/bar/watch) */
 
   /* 한 번만 찍는다. 스크립트로 캡처할 때 쓴다. */
   if (args->argc == 1 && args->isStr(0, "dump"))
@@ -6441,24 +6812,25 @@ void cliKeys(cli_args_t *args)
       {
         for (uint32_t step = 0; step < KEYS_STEP_MAX; step++)
         {
-          gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, mux_addr[step]);
+          uint32_t snap_t[KEYS_CH_MAX];
+
+          keysMuxWrite(mux_addr[step]);
           keysSettle();
 
           if (mode >= 1)
           {
             keysDmaArm();
-            adc16_trigger_seq_by_sw(HPM_ADC0);
-            adc16_trigger_seq_by_sw(HPM_ADC1);
+            keysAdcTrigger();
             if (keysWaitDma() == false) break;
-            gpio_write_port(HPM_GPIO0, KEYS_MUX_GPIO_PORT, mux_addr[step + 1]);
+            keysMuxWrite(mux_addr[step + 1]);
+            keysReadStep(snap_t);
           }
 
           if (mode >= 2)
           {
-            for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
+            for (uint32_t i = 0; i < KEYS_CH_MAX; i++)
             {
-              keysFilter(step, i,                KEYS_RAW_IN(adc0_buf[i]));
-              keysFilter(step, KEYS_SEQ_LEN + i, KEYS_RAW_IN(adc1_buf[i]));
+              keysFilter(step, i, snap_t[i]);
             }
           }
 
@@ -6499,6 +6871,22 @@ void cliKeys(cli_args_t *args)
   /* 진단 — 시퀀스가 실제로 도는지, 어떤 인터럽트 비트가 서는지 본다 */
   if (args->argc == 1 && args->isStr(0, "adc"))
   {
+#if defined(HW_MCU_CH32V305)
+    keysMuxWrite(0);
+    keysSettle();
+    keysDmaArm();
+    keysAdcTrigger();
+    bool ok = keysWaitDma();
+    cliPrintf("CH32 Dual ADC1+ADC2 (cal %d, %d) : %s\n",
+              (int)adc1_cal, (int)adc2_cal, ok ? "OK" : "TIMEOUT");
+    cliPrintf("  raw[0..3] ADC1 : ");
+    for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
+      cliPrintf("%4u ", (unsigned)(adc_dual_buf[i] & 0xFFFFU));
+    cliPrintf("\n  raw[4..7] ADC2 : ");
+    for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++)
+      cliPrintf("%4u ", (unsigned)(adc_dual_buf[i] >> 16));
+    cliPrintf("\n");
+#else
     struct { const char *name; ADC16_Type *ptr; volatile uint32_t *buf; }
     tbl[2] = { {"ADC0", HPM_ADC0, adc0_buf}, {"ADC1", HPM_ADC1, adc1_buf} };
 
@@ -6528,6 +6916,7 @@ void cliKeys(cli_args_t *args)
       for (uint32_t i = 0; i < KEYS_SEQ_LEN; i++) cliPrintf("0x%08X ", (unsigned)tbl[n].buf[i]);
       cliPrintf("\n");
     }
+#endif
     ret = true;
   }
 
@@ -6569,18 +6958,26 @@ void cliKeys(cli_args_t *args)
   {
     cliPrintf("keys settle [n]  MUX 세틀링 nop 수 — 번짐이 있으면 올린다\n");
     cliPrintf("keys sample [n]  ADC 샘플 조리개 (클럭)\n");
-    cliPrintf("keys info\n");
     cliPrintf("keys adc\n");
-    cliPrintf("keys show      눌린 키 표시 (8x8 격자)\n");
-    cliPrintf("keys layout    눌린 키 표시 (실제 배치)\n");
-    cliPrintf("keys learn     매핑 측정 — 누를 때마다 \"s,ch\" 한 줄\n");
     cliPrintf("keys cal       전 키 보정 (끝까지 눌러 바닥값 수집)\n");
+#if defined(HW_BOARD_RAVEN61_HE)
+    cliPrintf("keys cal stock 순정 보정표(0x20300) 불러오기\n");
+#endif
     cliPrintf("keys cfg       저장된 설정 보기\n");
+    cliPrintf("keys cfg press|release <um>   입력·해제지점 (0.01mm)\n");
     cliPrintf("keys prof [n]  프로파일 보기/전환 (1~%d)\n", KEYS_PROF_CNT);
     cliPrintf("keys prof copy <n>   지금 것을 n 번에 붓기\n");
     cliPrintf("keys save      설정 저장\n");
     cliPrintf("keys load      설정 다시 읽기\n");
     cliPrintf("keys base\n");
+    cliPrintf("keys dump\n");
+    cliPrintf("keys raw\n");
+    cliPrintf("keys time\n");
+#if HW_KEYS_CLI >= 2
+    cliPrintf("keys info\n");
+    cliPrintf("keys show      눌린 키 표시 (8x8 격자)\n");
+    cliPrintf("keys layout    눌린 키 표시 (실제 배치)\n");
+    cliPrintf("keys learn     매핑 측정 — 누를 때마다 \"s,ch\" 한 줄\n");
     cliPrintf("keys map\n");
     cliPrintf("keys bar [mm]  눌린 깊이를 막대로 (최대 6개). mm 를 주면 거리도 찍는다\n");
     cliPrintf("keys key <st> <ch>   한 키만 — 누름마다 최대깊이와 판정 여부\n");
@@ -6590,13 +6987,10 @@ void cliKeys(cli_args_t *args)
     cliPrintf("keys watch\n");
     cliPrintf("keys noise [ms]  잡음 측정 (기본 3000, 드문 사건은 길게)\n");
     cliPrintf("keys lat [clear|run <n> [ms]|dump]  눌림 -> 도착 지연\n");
-    cliPrintf("keys dump\n");
-    cliPrintf("keys raw\n");
-    cliPrintf("keys time\n");
     cliPrintf("keys rt        래피드 트리거 (on/off, cont, bottom, press, release, dead)\n");
     cliPrintf("keys sw        커스텀 스위치 슬롯과 만들어진 곡선 33칸\n");
-    cliPrintf("keys cfg press|release <um>   입력·해제지점 (0.01mm)\n");
     cliPrintf("keys inject    값 주입 — 실제 키를 안 누르고 시험한다\n");
+#endif
   }
 
   /* ★ 반드시 되돌린다. 안 그러면 keys 명령을 한 번 쓴 뒤로 키보드가 죽는다. */

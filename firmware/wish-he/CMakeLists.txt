@@ -27,17 +27,25 @@ endif()
 message(STATUS "Board: ${HW_BOARD}")
 
 if(HW_BOARD STREQUAL "wish61-he")
+  set(HW_MCU hpm5361)
   set(HW_LDSCRIPT HPM5361_WISH61_APP.ld)
   set(HW_BOARD_DEF HW_BOARD_WISH61_HE)
 elseif(HW_BOARD STREQUAL "wish60-he")
+  set(HW_MCU hpm5361)
   set(HW_LDSCRIPT HPM5361_IAP_APP.ld)
   set(HW_BOARD_DEF HW_BOARD_WISH60_HE)
 elseif(HW_BOARD STREQUAL "wish40-he")
+  set(HW_MCU hpm5361)
   set(HW_LDSCRIPT HPM5361_IAP_APP.ld)
   set(HW_BOARD_DEF HW_BOARD_WISH40_HE)
+elseif(HW_BOARD STREQUAL "raven61-he")
+  set(HW_MCU ch32v305)
+  set(HW_LDSCRIPT CH32V305_RAVEN61_APP.ld)
+  set(HW_BOARD_DEF HW_BOARD_RAVEN61_HE)
 else()
   message(FATAL_ERROR "알 수 없는 HW_BOARD: ${HW_BOARD}")
 endif()
+message(STATUS "MCU: ${HW_MCU}")
 
 # 프로젝트 이름은 곧 **출력 파일 이름**이다.
 #
@@ -70,18 +78,40 @@ if(NOT DEFINED HW_USB_STACK)
   set(HW_USB_STACK 0)
 endif()
 
+# keys CLI 수준: 0 = 끔, 1 = 경량(cal/cfg/time/dump/settle 등 필수만), 2 = 전체(원본)
+#   cmake -DHW_KEYS_CLI=2 -S . -B build  으로 전환
+if(NOT DEFINED HW_KEYS_CLI)
+  if(HW_BOARD STREQUAL "raven61-he")
+    set(HW_KEYS_CLI 1)
+  else()
+    set(HW_KEYS_CLI 2)
+  endif()
+endif()
+message(STATUS "Keys CLI: ${HW_KEYS_CLI}")
+
 
 
 # 지정한 폴더에 있는 파일만 포함한다.
 #
-file(GLOB SRC_FILES CONFIGURE_DEPENDS
-  src/*.cpp
-  src/*.c
-  src/ap/*.cpp
-  src/ap/*.c
-  src/bsp/*.c
-  src/bsp/device/*.c
-)
+if(HW_MCU STREQUAL "ch32v305")
+  file(GLOB SRC_FILES CONFIGURE_DEPENDS
+    src/*.cpp
+    src/*.c
+    src/ap/*.cpp
+    src/ap/*.c
+    src/bsp/ch32v305/*.c
+    src/bsp/device/syscalls.c
+  )
+else()
+  file(GLOB SRC_FILES CONFIGURE_DEPENDS
+    src/*.cpp
+    src/*.c
+    src/ap/*.cpp
+    src/ap/*.c
+    src/bsp/*.c
+    src/bsp/device/*.c
+  )
+endif()
 
 # 하위폴더에 있는 파일까지 포함한다.
 #
@@ -107,6 +137,29 @@ if(HW_USB_STACK EQUAL 0)
   list(APPEND EXCLUDE_PATHS src/hw/driver/usb/tinyusb)
 else()
   list(APPEND EXCLUDE_PATHS src/hw/driver/usb/cherryusb)
+endif()
+
+if(HW_MCU STREQUAL "ch32v305")
+  list(APPEND EXCLUDE_PATHS
+    src/hw/driver/flash.c
+    src/hw/driver/reset.c
+    src/hw/driver/uart.c
+    src/hw/driver/led.c
+    src/hw/driver/ws2812.c
+  )
+  if(DEFINED HW_BRINGUP AND HW_BRINGUP)
+    list(APPEND EXCLUDE_PATHS src/hw/driver/keys.c)
+  else()
+    list(APPEND EXCLUDE_PATHS src/hw/driver/keys_stub.c)
+  endif()
+else()
+  list(APPEND EXCLUDE_PATHS
+    src/hw/driver/flash_ch32.c
+    src/hw/driver/reset_ch32.c
+    src/hw/driver/uart_ch32.c
+    src/hw/driver/is31fl3733.c
+    src/hw/driver/keys_stub.c
+  )
 endif()
 
 foreach(TMP_PATH ${SRC_FILES_RECURSE})
@@ -139,65 +192,110 @@ endforeach(TMP_PATH)
 #     cmake -DHW_OPT=-O0 -S . -B build   으로 되돌릴 수 있다.
 #
 if(NOT DEFINED HW_OPT)
-  set(HW_OPT -O2)
+  if(HW_MCU STREQUAL "ch32v305")
+    set(HW_OPT -Os)
+  else()
+    set(HW_OPT -O2)
+  endif()
 endif()
 message(STATUS "Optimize: ${HW_OPT}")
 
 # QMK — 소스 목록(QMK_SRC_FILES)과 인클루드 경로(QMK_INC_DIR)를 채워준다
-include(src/ap/modules/qmk/CMakeLists.txt)
+if(DEFINED HW_BRINGUP AND HW_BRINGUP)
+  set(QMK_SRC_FILES)
+  set(QMK_INC_DIR)
+else()
+  include(src/ap/modules/qmk/CMakeLists.txt)
+endif()
 
 set(HPM_SDK_DIR src/lib/hpm_sdk)
+set(CH32_SDK_DIR src/lib/ch32v30x)
 
-set(SRC_FILES_SDK
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/gcc/start.S       # ASM
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/gcc/initfini.c    # __libc_init_array
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/reset.c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/trap.c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/system.c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_sysctl_drv.c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_clock_drv.c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_otp_drv.c
-  # hpm_bootheader.c 제외 — IAP 가 부트 헤더를 갖고 있다. __app_offset__ 를 참조하므로
-  # 링커 스크립트에서 그 심볼을 없앤 이상 함께 빼야 한다.
-  ${HPM_SDK_DIR}/arch/riscv/l1c/hpm_l1c_drv.c                     # start.S 가 직접 호출
-  ${HPM_SDK_DIR}/utils/hpm_swap.c
-  ${HPM_SDK_DIR}/utils/hpm_ffssi.c
-  ${HPM_SDK_DIR}/utils/hpm_crc32.c
-
-  ${HPM_SDK_DIR}/drivers/src/hpm_uart_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_gpio_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_adc16_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_spi_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_mchtmr_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_pllctlv2_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_pcfg_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_pmp_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_dmav2_drv.c
-  ${HPM_SDK_DIR}/drivers/src/hpm_usb_drv.c
+if(HW_MCU STREQUAL "ch32v305")
+  set(SRC_FILES_SDK
+    src/bsp/ch32v305/startup_raven61.S
+    ${CH32_SDK_DIR}/Core/core_riscv.c
+    ${CH32_SDK_DIR}/System/system_ch32v30x.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_rcc.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_gpio.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_flash.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_adc.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_dma.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_i2c.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_tim.c
+    ${CH32_SDK_DIR}/Peripheral/src/ch32v30x_misc.c
+    ${HPM_SDK_DIR}/utils/hpm_crc32.c
   )
+else()
+  set(SRC_FILES_SDK
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/gcc/start.S       # ASM
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/gcc/initfini.c    # __libc_init_array
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/reset.c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains/trap.c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/system.c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_sysctl_drv.c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_clock_drv.c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/hpm_otp_drv.c
+    # hpm_bootheader.c 제외 — IAP 가 부트 헤더를 갖고 있다. __app_offset__ 를 참조하므로
+    # 링커 스크립트에서 그 심볼을 없앤 이상 함께 빼야 한다.
+    ${HPM_SDK_DIR}/arch/riscv/l1c/hpm_l1c_drv.c                     # start.S 가 직접 호출
+    ${HPM_SDK_DIR}/utils/hpm_swap.c
+    ${HPM_SDK_DIR}/utils/hpm_ffssi.c
+    ${HPM_SDK_DIR}/utils/hpm_crc32.c
+
+    ${HPM_SDK_DIR}/drivers/src/hpm_uart_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_gpio_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_adc16_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_spi_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_mchtmr_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_pllctlv2_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_pcfg_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_pmp_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_dmav2_drv.c
+    ${HPM_SDK_DIR}/drivers/src/hpm_usb_drv.c
+  )
+endif()
 
 
 # USB 스택별 소스 / 인클루드
 #
 if(HW_USB_STACK EQUAL 0)
-  set(USB_SRC_FILES
-    ${HPM_SDK_DIR}/middleware/cherryusb/core/usbd_core.c
-    ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc/usbd_cdc_acm.c
-    ${HPM_SDK_DIR}/middleware/cherryusb/class/hid/usbd_hid.c
-    ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro/usb_dc_hpm.c
-    ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro/usb_glue_hpm.c
-    ${HPM_SDK_DIR}/components/usb/device/hpm_usb_device.c
-  )
-  set(USB_INC_DIRS
-    src/hw/driver/usb
-    src/hw/driver/usb/cherryusb
-    ${HPM_SDK_DIR}/middleware/cherryusb/common
-    ${HPM_SDK_DIR}/middleware/cherryusb/core
-    ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc
-    ${HPM_SDK_DIR}/middleware/cherryusb/class/hid
-    ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro
-    ${HPM_SDK_DIR}/components/usb/device
-  )
+  if(HW_MCU STREQUAL "ch32v305")
+    set(USB_SRC_FILES
+      ${HPM_SDK_DIR}/middleware/cherryusb/core/usbd_core.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc/usbd_cdc_acm.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/hid/usbd_hid.c
+      src/lib/cherryusb_ch32hs/usb_dc_usbhs.c
+    )
+    set(USB_INC_DIRS
+      src/hw/driver/usb
+      src/hw/driver/usb/cherryusb
+      ${HPM_SDK_DIR}/middleware/cherryusb/common
+      ${HPM_SDK_DIR}/middleware/cherryusb/core
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/hid
+      src/lib/cherryusb_ch32hs
+    )
+  else()
+    set(USB_SRC_FILES
+      ${HPM_SDK_DIR}/middleware/cherryusb/core/usbd_core.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc/usbd_cdc_acm.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/hid/usbd_hid.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro/usb_dc_hpm.c
+      ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro/usb_glue_hpm.c
+      ${HPM_SDK_DIR}/components/usb/device/hpm_usb_device.c
+    )
+    set(USB_INC_DIRS
+      src/hw/driver/usb
+      src/hw/driver/usb/cherryusb
+      ${HPM_SDK_DIR}/middleware/cherryusb/common
+      ${HPM_SDK_DIR}/middleware/cherryusb/core
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/cdc
+      ${HPM_SDK_DIR}/middleware/cherryusb/class/hid
+      ${HPM_SDK_DIR}/middleware/cherryusb/port/hpmicro
+      ${HPM_SDK_DIR}/components/usb/device
+    )
+  endif()
 else()
   set(USB_SRC_FILES)
   set(USB_INC_DIRS
@@ -272,7 +370,38 @@ set_source_files_properties(${HW_OUR_SRC} PROPERTIES COMPILE_OPTIONS
 
 
 # 보드 매크로 — hw_def.h 와 드라이버가 보드별로 갈리는 데 쓴다.
-target_compile_definitions(${EXECUTABLE} PRIVATE ${HW_BOARD_DEF})
+target_compile_definitions(${EXECUTABLE} PRIVATE ${HW_BOARD_DEF} HW_KEYS_CLI=${HW_KEYS_CLI})
+if(HW_KEYS_CLI EQUAL 0)
+  target_compile_definitions(${EXECUTABLE} PRIVATE _USE_CLI_HW_KEYS=0)
+endif()
+if(DEFINED HW_BRINGUP AND HW_BRINGUP)
+  target_compile_definitions(${EXECUTABLE} PRIVATE HW_BRINGUP=1)
+endif()
+
+if(HW_MCU STREQUAL "ch32v305")
+  set(BSP_INC_DIRS
+    src/bsp/ch32v305
+    ${CH32_SDK_DIR}/Core
+    ${CH32_SDK_DIR}/System
+    ${CH32_SDK_DIR}/Peripheral/inc
+    ${HPM_SDK_DIR}/utils
+  )
+else()
+  set(BSP_INC_DIRS
+    src/bsp
+    src/bsp/device
+    ${HPM_SDK_DIR}/arch
+    ${HPM_SDK_DIR}/arch/riscv/intc
+    ${HPM_SDK_DIR}/arch/riscv/l1c
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains
+    ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/boot
+    ${HPM_SDK_DIR}/soc/HPM5300/ip
+    ${HPM_SDK_DIR}/drivers/inc
+    ${HPM_SDK_DIR}/utils
+    ${HPM_SDK_DIR}/generated/include
+  )
+endif()
 
 target_include_directories(${EXECUTABLE} PRIVATE
   keyboards/${HW_KEYBOARD}
@@ -280,8 +409,6 @@ target_include_directories(${EXECUTABLE} PRIVATE
   src/ap
   src/ap/modules
   src/ap/modules/common
-  src/bsp
-  src/bsp/device
   src/common
   src/common/core
   src/common/hw/include
@@ -289,17 +416,7 @@ target_include_directories(${EXECUTABLE} PRIVATE
   src/hw/driver
   src/lib
 
-  # HPM SDK
-  ${HPM_SDK_DIR}/arch
-  ${HPM_SDK_DIR}/arch/riscv/intc
-  ${HPM_SDK_DIR}/arch/riscv/l1c
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/toolchains
-  ${HPM_SDK_DIR}/soc/HPM5300/HPM5361/boot
-  ${HPM_SDK_DIR}/soc/HPM5300/ip
-  ${HPM_SDK_DIR}/drivers/inc
-  ${HPM_SDK_DIR}/utils
-  ${HPM_SDK_DIR}/generated/include
+  ${BSP_INC_DIRS}
 
   # USB (스택별 — 위 HW_USB_STACK 분기에서 설정)
   ${USB_INC_DIRS}
@@ -309,70 +426,82 @@ target_include_directories(${EXECUTABLE} PRIVATE
 )
 
 
-# HPMSOC_HAS_HPMSDK_* 는 SDK 의 soc_modules.list 에서 온다.
-# SDK cmake 가 -D 로 넘기던 것을 그대로 재현한다.
-#
-target_compile_definitions(${EXECUTABLE} PRIVATE
-  -DFLASH_XIP=1
-
-  -DHW_USB_STACK=${HW_USB_STACK}
-  # QHD/QTD 디스크립터 배열 크기. 기본 8 이면 DLM 을 10KB 먹는다. CDC 에는 2 로 충분(각 QTD 가 16KB 담당).
-  -DUSB_SOC_DCD_QTD_COUNT_EACH_ENDPOINT=2
-
-  -DHPMSOC_HAS_HPMSDK_GPIO=y
-  -DHPMSOC_HAS_HPMSDK_PLIC=y
-  -DHPMSOC_HAS_HPMSDK_MCHTMR=y
-  -DHPMSOC_HAS_HPMSDK_PLICSW=y
-  -DHPMSOC_HAS_HPMSDK_GPTMR=y
-  -DHPMSOC_HAS_HPMSDK_UART=y
-  -DHPMSOC_HAS_HPMSDK_I2C=y
-  -DHPMSOC_HAS_HPMSDK_SPI=y
-  -DHPMSOC_HAS_HPMSDK_CRC=y
-  -DHPMSOC_HAS_HPMSDK_TSNS=y
-  -DHPMSOC_HAS_HPMSDK_MBX=y
-  -DHPMSOC_HAS_HPMSDK_EWDG=y
-  -DHPMSOC_HAS_HPMSDK_DMAMUX=y
-  -DHPMSOC_HAS_HPMSDK_DMAV2=y
-  -DHPMSOC_HAS_HPMSDK_GPIOM=y
-  -DHPMSOC_HAS_HPMSDK_MCAN=y
-  -DHPMSOC_HAS_HPMSDK_PTPC=y
-  -DHPMSOC_HAS_HPMSDK_QEIV2=y
-  -DHPMSOC_HAS_HPMSDK_QEO=y
-  -DHPMSOC_HAS_HPMSDK_MMC=y
-  -DHPMSOC_HAS_HPMSDK_PWM=y
-  -DHPMSOC_HAS_HPMSDK_RDC=y
-  -DHPMSOC_HAS_HPMSDK_PLB=y
-  -DHPMSOC_HAS_HPMSDK_SYNT=y
-  -DHPMSOC_HAS_HPMSDK_SEI=y
-  -DHPMSOC_HAS_HPMSDK_TRGM=y
-  -DHPMSOC_HAS_HPMSDK_USB=y
-  -DHPMSOC_HAS_HPMSDK_SDP=y
-  -DHPMSOC_HAS_HPMSDK_SEC=y
-  -DHPMSOC_HAS_HPMSDK_MON=y
-  -DHPMSOC_HAS_HPMSDK_RNG=y
-  -DHPMSOC_HAS_HPMSDK_OTP=y
-  -DHPMSOC_HAS_HPMSDK_KEYM=y
-  -DHPMSOC_HAS_HPMSDK_ADC16=y
-  -DHPMSOC_HAS_HPMSDK_DAC=y
-  -DHPMSOC_HAS_HPMSDK_OPAMP=y
-  -DHPMSOC_HAS_HPMSDK_ACMP=y
-  -DHPMSOC_HAS_HPMSDK_SYSCTL=y
-  -DHPMSOC_HAS_HPMSDK_IOC=y
-  -DHPMSOC_HAS_HPMSDK_PLLCTLV2=y
-  -DHPMSOC_HAS_HPMSDK_PPOR=y
-  -DHPMSOC_HAS_HPMSDK_PCFG=y
-  -DHPMSOC_HAS_HPMSDK_PGPR=y
-  -DHPMSOC_HAS_HPMSDK_PDGO=y
-  -DHPMSOC_HAS_HPMSDK_PMP=y
+if(HW_MCU STREQUAL "ch32v305")
+  target_compile_definitions(${EXECUTABLE} PRIVATE
+    -DHW_MCU_CH32V305=1
+    -DCH32V30x_D8C=1
+    -DHSE_VALUE=8000000
+    -DHW_USB_STACK=${HW_USB_STACK}
   )
+  set(ARCH_FLAGS -march=rv32imac_zicsr_zifencei -mabi=ilp32)
+  set(EXTRA_LINK_FLAGS)
+else()
+  # HPMSOC_HAS_HPMSDK_* 는 SDK 의 soc_modules.list 에서 온다.
+  # SDK cmake 가 -D 로 넘기던 것을 그대로 재현한다.
+  #
+  target_compile_definitions(${EXECUTABLE} PRIVATE
+    -DFLASH_XIP=1
+
+    -DHW_USB_STACK=${HW_USB_STACK}
+    # QHD/QTD 디스크립터 배열 크기. 기본 8 이면 DLM 을 10KB 먹는다. CDC 에는 2 로 충분(각 QTD 가 16KB 담당).
+    -DUSB_SOC_DCD_QTD_COUNT_EACH_ENDPOINT=2
+
+    -DHPMSOC_HAS_HPMSDK_GPIO=y
+    -DHPMSOC_HAS_HPMSDK_PLIC=y
+    -DHPMSOC_HAS_HPMSDK_MCHTMR=y
+    -DHPMSOC_HAS_HPMSDK_PLICSW=y
+    -DHPMSOC_HAS_HPMSDK_GPTMR=y
+    -DHPMSOC_HAS_HPMSDK_UART=y
+    -DHPMSOC_HAS_HPMSDK_I2C=y
+    -DHPMSOC_HAS_HPMSDK_SPI=y
+    -DHPMSOC_HAS_HPMSDK_CRC=y
+    -DHPMSOC_HAS_HPMSDK_TSNS=y
+    -DHPMSOC_HAS_HPMSDK_MBX=y
+    -DHPMSOC_HAS_HPMSDK_EWDG=y
+    -DHPMSOC_HAS_HPMSDK_DMAMUX=y
+    -DHPMSOC_HAS_HPMSDK_DMAV2=y
+    -DHPMSOC_HAS_HPMSDK_GPIOM=y
+    -DHPMSOC_HAS_HPMSDK_MCAN=y
+    -DHPMSOC_HAS_HPMSDK_PTPC=y
+    -DHPMSOC_HAS_HPMSDK_QEIV2=y
+    -DHPMSOC_HAS_HPMSDK_QEO=y
+    -DHPMSOC_HAS_HPMSDK_MMC=y
+    -DHPMSOC_HAS_HPMSDK_PWM=y
+    -DHPMSOC_HAS_HPMSDK_RDC=y
+    -DHPMSOC_HAS_HPMSDK_PLB=y
+    -DHPMSOC_HAS_HPMSDK_SYNT=y
+    -DHPMSOC_HAS_HPMSDK_SEI=y
+    -DHPMSOC_HAS_HPMSDK_TRGM=y
+    -DHPMSOC_HAS_HPMSDK_USB=y
+    -DHPMSOC_HAS_HPMSDK_SDP=y
+    -DHPMSOC_HAS_HPMSDK_SEC=y
+    -DHPMSOC_HAS_HPMSDK_MON=y
+    -DHPMSOC_HAS_HPMSDK_RNG=y
+    -DHPMSOC_HAS_HPMSDK_OTP=y
+    -DHPMSOC_HAS_HPMSDK_KEYM=y
+    -DHPMSOC_HAS_HPMSDK_ADC16=y
+    -DHPMSOC_HAS_HPMSDK_DAC=y
+    -DHPMSOC_HAS_HPMSDK_OPAMP=y
+    -DHPMSOC_HAS_HPMSDK_ACMP=y
+    -DHPMSOC_HAS_HPMSDK_SYSCTL=y
+    -DHPMSOC_HAS_HPMSDK_IOC=y
+    -DHPMSOC_HAS_HPMSDK_PLLCTLV2=y
+    -DHPMSOC_HAS_HPMSDK_PPOR=y
+    -DHPMSOC_HAS_HPMSDK_PCFG=y
+    -DHPMSOC_HAS_HPMSDK_PGPR=y
+    -DHPMSOC_HAS_HPMSDK_PDGO=y
+    -DHPMSOC_HAS_HPMSDK_PMP=y
+  )
+  set(ARCH_FLAGS -march=rv32imac_zicsr_zifencei_zba_zbb_zbc_zbs -mabi=ilp32)
+  set(EXTRA_LINK_FLAGS -Wl,-u,_printf_float -Wl,-u,_scanf_float)
+endif()
 
 
 # -march/-mabi 는 .S 에도 적용되어야 하므로 제너레이터 표현식을 쓰지 않는다.
 # _zicsr_zifencei 는 필수다 (GCC 12+ 기본 isa-spec 이 20191213 이라 I 에서 분리되어 있다).
 #
 target_compile_options(${EXECUTABLE} PRIVATE
-  -march=rv32imac_zicsr_zifencei_zba_zbb_zbc_zbs
-  -mabi=ilp32
+  ${ARCH_FLAGS}
 
   -fdata-sections
   -ffunction-sections
@@ -394,14 +523,12 @@ target_compile_options(${EXECUTABLE} PRIVATE
 target_link_options(${EXECUTABLE} PRIVATE
   -T${CMAKE_CURRENT_SOURCE_DIR}/src/bsp/ldscript/${HW_LDSCRIPT}
 
-  -march=rv32imac_zicsr_zifencei_zba_zbb_zbc_zbs
-  -mabi=ilp32
+  ${ARCH_FLAGS}
 
   -nostartfiles
   -static
   --specs=nano.specs
-  -Wl,-u,_printf_float
-  -Wl,-u,_scanf_float
+  ${EXTRA_LINK_FLAGS}
 
   -Wl,-Map=${PRJ_NAME}.map,--cref
   -Wl,--gc-sections
@@ -448,15 +575,22 @@ add_custom_command(TARGET ${EXECUTABLE}
 if(HW_BOARD STREQUAL "wish61-he")
   add_custom_command(TARGET ${EXECUTABLE}
     POST_BUILD
-    COMMAND python3 ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tools/mkimage.py
-                         ${PROJECT_NAME}.bin ${PROJECT_NAME}-tag.bin
+    COMMAND python ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tools/mkimage.py
+                        ${PROJECT_NAME}.bin ${PROJECT_NAME}-tag.bin
     COMMENT "Invoking: Make Slot Image (wish61-he)"
+    )
+elseif(HW_BOARD STREQUAL "raven61-he")
+  add_custom_command(TARGET ${EXECUTABLE}
+    POST_BUILD
+    COMMAND python ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tools/mkimage_raven61.py
+                        ${PROJECT_NAME}.bin ${PROJECT_NAME}-tag.bin
+    COMMENT "Invoking: Make Raven61 Bootloader Image (0x05000..0x20200)"
     )
 else()
   add_custom_command(TARGET ${EXECUTABLE}
     POST_BUILD
-    COMMAND python3 ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tools/fw_tag.py
-                         ${PROJECT_NAME}.bin ${PROJECT_NAME}-tag.bin
+    COMMAND python ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tools/fw_tag.py
+                        ${PROJECT_NAME}.bin ${PROJECT_NAME}-tag.bin
     COMMENT "Invoking: Make Tagged Bin"
     )
 endif()

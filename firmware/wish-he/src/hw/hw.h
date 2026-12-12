@@ -11,6 +11,7 @@ extern "C" {
 #include "led.h"
 #include "reset.h"
 #include "ws2812.h"
+#include "is31fl3733.h"
 #include "keys.h"
 #include "flash.h"
 #include "uart.h"
@@ -21,7 +22,11 @@ extern "C" {
 #include "cdc.h"
 #include "usb/usb.h"
 
+#if defined(HW_MCU_CH32V305)
+#include "ch32v305_it.h"
+#else
 #include "hpm5361_it.h"
+#endif
 
 
 bool hwInit(void);

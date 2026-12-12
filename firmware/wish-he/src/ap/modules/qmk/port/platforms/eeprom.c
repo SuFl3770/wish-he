@@ -28,6 +28,7 @@
 
 #define EE_SECTOR_SIZE   HW_FLASH_SECTOR_SIZE
 #define EE_SECTOR_CNT    (TOTAL_EEPROM_BYTE_COUNT / EE_SECTOR_SIZE)
+_Static_assert(EE_SECTOR_CNT <= 32, "EE_SECTOR_CNT 가 dirty_mask(32비트)를 넘는다");
 
 /* 마지막 쓰기 뒤 이만큼 조용하면 플러시한다 */
 #define EE_FLUSH_MS      200
