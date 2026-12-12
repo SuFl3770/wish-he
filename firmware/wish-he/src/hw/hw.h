@@ -11,6 +11,7 @@ extern "C" {
 #include "led.h"
 #include "reset.h"
 #include "ws2812.h"
+#include "is31fl3733.h"
 #include "keys.h"
 #include "flash.h"
 #include "uart.h"

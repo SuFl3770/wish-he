@@ -146,6 +146,7 @@ else()
     src/hw/driver/flash_ch32.c
     src/hw/driver/reset_ch32.c
     src/hw/driver/uart_ch32.c
+    src/hw/driver/is31fl3733.c
     src/hw/driver/keys_stub.c
   )
 endif()

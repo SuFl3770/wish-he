@@ -69,11 +69,7 @@ set(QMK_SRC_FILES
 )
 
 if(NOT DEFINED HW_USE_RGB_MATRIX)
-  if(HW_BOARD STREQUAL "raven61-he")
-    set(HW_USE_RGB_MATRIX 0)
-  else()
-    set(HW_USE_RGB_MATRIX 1)
-  endif()
+  set(HW_USE_RGB_MATRIX 1)
 endif()
 
 if(HW_USE_RGB_MATRIX)

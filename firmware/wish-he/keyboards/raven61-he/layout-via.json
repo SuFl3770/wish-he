@@ -146,166 +146,72 @@
       ]
     ]
   },
+  "keycodes": [
+    "qmk_rgb_matrix_keycodes"
+  ],
   "menus": [
     {
-      "label": "Hall Effect (Global)",
+      "label": "Lighting",
       "content": [
         {
-          "label": "Actuation & Switch",
+          "label": "RGB Matrix",
           "content": [
             {
-              "label": "Switch Type",
-              "type": "dropdown",
-              "options": [
-                [
-                  "GEON RAW HE (3.4mm)",
-                  0
-                ],
-                [
-                  "Gateron Jade (3.5mm)",
-                  1
-                ],
-                [
-                  "Gateron Jade Pro (3.5mm)",
-                  2
-                ],
-                [
-                  "Gateron KS-20 (4.1mm)",
-                  3
-                ],
-                [
-                  "Gateron Fox (4.0mm)",
-                  4
-                ]
-              ],
-              "content": [
-                "id_he_switch",
-                16,
-                3
-              ]
-            },
-            {
-              "label": "Actuation Point (0.01 mm)",
+              "label": "Brightness",
               "type": "range",
               "options": [
-                10,
-                400
+                0,
+                255
               ],
               "content": [
-                "id_he_press",
-                16,
+                "id_qmk_rgb_matrix_brightness",
+                3,
                 1
               ]
             },
             {
-              "label": "Release Point (0.01 mm)",
-              "type": "range",
+              "label": "Effect",
+              "type": "dropdown",
               "options": [
-                10,
-                400
+                "All Off",
+                "Solid Color",
+                "Gradient Up/Down",
+                "Breathing",
+                "Cycle All",
+                "Cycle Left/Right",
+                "Rainbow Moving Chevron",
+                "HE Depth Brightness",
+                "HE Depth Hue",
+                "HE Depth Ripple"
               ],
               "content": [
-                "id_he_release",
-                16,
+                "id_qmk_rgb_matrix_effect",
+                3,
                 2
               ]
             },
             {
-              "label": "Top Deadzone (0.01 mm)",
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0",
+              "label": "Effect Speed",
               "type": "range",
               "options": [
                 0,
-                300
+                255
               ],
               "content": [
-                "id_he_dead",
-                16,
-                7
+                "id_qmk_rgb_matrix_effect_speed",
+                3,
+                3
               ]
             },
             {
-              "label": "Applies to all keys in the active profile. Values are in 0.01 mm (e.g. 100 = 1.00 mm).",
-              "type": "label",
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0",
+              "label": "Color",
+              "type": "color",
               "content": [
-                "Note"
-              ]
-            }
-          ]
-        },
-        {
-          "label": "Rapid Trigger",
-          "content": [
-            {
-              "label": "Rapid Trigger Mode",
-              "type": "dropdown",
-              "options": [
-                [
-                  "Off",
-                  0
-                ],
-                [
-                  "RT On",
-                  1
-                ],
-                [
-                  "RT + Bottom Protect",
-                  3
-                ],
-                [
-                  "Continuous RT",
-                  5
-                ],
-                [
-                  "Continuous RT + Bottom Protect",
-                  7
-                ]
-              ],
-              "content": [
-                "id_he_rt_flags",
-                16,
-                8
-              ]
-            },
-            {
-              "showIf": "{id_he_rt_flags} != 0",
-              "label": "RT Press Sensitivity (0.01 mm)",
-              "type": "range",
-              "options": [
-                10,
-                300
-              ],
-              "content": [
-                "id_he_rt_press",
-                16,
+                "id_qmk_rgb_matrix_color",
+                3,
                 4
-              ]
-            },
-            {
-              "showIf": "{id_he_rt_flags} != 0",
-              "label": "RT Release Sensitivity (0.01 mm)",
-              "type": "range",
-              "options": [
-                10,
-                300
-              ],
-              "content": [
-                "id_he_rt_release",
-                16,
-                5
-              ]
-            },
-            {
-              "showIf": "{id_he_rt_flags} != 0",
-              "label": "Bottom Protect Zone (0.01 mm)",
-              "type": "range",
-              "options": [
-                0,
-                300
-              ],
-              "content": [
-                "id_he_bottom",
-                16,
-                6
               ]
             }
           ]

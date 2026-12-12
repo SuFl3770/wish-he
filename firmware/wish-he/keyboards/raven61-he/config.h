@@ -45,7 +45,7 @@
 #define ENABLE_RGB_MATRIX_HE_DEPTH
 #define ENABLE_RGB_MATRIX_HE_DEPTH_HUE
 #define ENABLE_RGB_MATRIX_HE_DEPTH_RIPPLE
-#define RGB_MATRIX_DEFAULT_MODE     RGB_MATRIX_CUSTOM_HE_DEPTH
+#define RGB_MATRIX_DEFAULT_MODE     RGB_MATRIX_CYCLE_LEFT_RIGHT
 
 #define RGB_MATRIX_LED_PROCESS_LIMIT    ((RGB_MATRIX_LED_COUNT + 4) / 5)
 #define RGB_MATRIX_LED_FLUSH_LIMIT      16
@@ -65,16 +65,14 @@
 #define HW_KEYS_ADC1_SEQ_CH         {  4, 6, 2, 3 }
 
 /*
- * MUX 세틀링 & ADC 샘플 시간 — 8 kHz+ 이중 파이프라인 (custom-firmware.md §10)
+ * MUX 세틀링 & ADC 샘플 시간 — 이중 파이프라인 + 순수 하드웨어 풀정착 (custom-firmware.md §10)
  *
- *   - ADC: 순정과 동일한 PCLK2 = 144 MHz, ADCCLK = 18 MHz, 13.5 cyc.
- *     단, 순정(ADC1 8ch = 11.6 us)과 달리 ADC1+ADC2 4+4 동시 변환 = 5.78 us.
- *   - MUX 정착: keysUpdate() 가 다음 MUX 주소를 먼저 걸고 직전 스텝의
- *     ReadStep + Filter + Track (~7.5 us) 을 정착 시간 안에 숨긴다.
- *     여기에 keysSettle(32) (~1.5 us) 를 더해 스텝당 정착 ~9.0 us + ADC 5.78 us
- *     ≈ 14.8 us/step -> 8열 합계 ~118 us (약 8.4 kHz).
+ *   - ADC: 순정과 동일한 PCLK2 = 144 MHz, ADCCLK = 18 MHz, 13.5 cyc (Dual ADC1+ADC2 ~6.4 us/step).
+ *   - MUX 정착: 실기 경계값 실측(`Q->A`, `]->[` 등 랭크 0 최악 조건) = 666 (~33 us + 처리 ~7 us ≈ 40 us).
+ *     순정 펌웨어의 실제 정착 시간(process ~20 us + TIM4 ~19 us ≈ 40 us, stock-sensor-pipeline.md §6)과
+ *     정확히 일치한다. 8열 합계 ~370 us (약 2.7 kHz, 전 키 100% 풀스트로크 · 무간섭).
  */
-#define HW_KEYS_SETTLE_CYCLES       32
+#define HW_KEYS_SETTLE_CYCLES       666
 #define HW_KEYS_SAMPLE_CYCLES       14      /* CH32 ADC_SampleTime_13Cycles5 (순정과 동일) */
 #define HW_KEYS_PRESS_RISES         0       /* 누르면 ADC 값이 내려간다 */
 #define HW_KEYS_CAL_OUTLIER_12B     500

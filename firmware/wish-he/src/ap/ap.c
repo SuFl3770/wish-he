@@ -57,6 +57,9 @@ void update(void const *arg)
 #endif
 
   usbUpdate();                        /* HID 로 들어온 부트/리셋/트래킹 요청 처리 */
+#if defined(_USE_HW_IS31FL3733)
+  is31Update();                       /* IS31FL3733 I2C2+DMA 비동기 행 갱신 */
+#endif
   keysCfgUpdate();                    /* 바뀐 설정을 조용해진 뒤 한 번 저장 */
   keysSwUpdate();                     /* 바뀐 스위치 정의도 (플래시라 ISR 밖) */
 }

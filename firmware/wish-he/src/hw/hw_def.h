@@ -94,6 +94,9 @@
 #if !defined(HW_BOARD_RAVEN61_HE)
 #define _USE_HW_WS2812
 #define      HW_WS2812_MAX_CH       (HW_RGB_LED_CNT_CH0 + HW_RGB_LED_CNT_CH1)
+#else
+#define _USE_HW_IS31FL3733
+#define      HW_IS31_LED_CNT        RGB_MATRIX_LED_COUNT
 #endif
 
 

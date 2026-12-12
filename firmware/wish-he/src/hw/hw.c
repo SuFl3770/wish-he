@@ -59,6 +59,9 @@ bool hwInit(void)
 #if defined(_USE_HW_WS2812)
   ws2812Init();
 #endif
+#if defined(_USE_HW_IS31FL3733)
+  is31Init();
+#endif
   keysInit();
   uartInit();
   for (int i=0; i<HW_UART_MAX_CH; i++)
