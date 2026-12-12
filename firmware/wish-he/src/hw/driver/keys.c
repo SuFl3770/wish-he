@@ -202,7 +202,11 @@ static uint32_t sample_cycles = KEYS_SAMPLE_CYCLES;
  *   대가는 이동평균의 군지연 1샘플 = 28us 다. 6편에서 IIR 을 버린 이유(63% 에
  *   152us, 90% 에 342us)와는 자릿수가 다르다.
  */
+#ifdef HW_KEYS_ACC_CNT
+#define KEYS_ACC_CNT            HW_KEYS_ACC_CNT
+#else
 #define KEYS_ACC_CNT            3
+#endif
 
 /*
  * 부팅 씨앗값 — 두 단계다. 성격이 달라서 나눠 놓았다.
@@ -422,7 +426,11 @@ static uint32_t sample_cycles = KEYS_SAMPLE_CYCLES;
  *   결과적으로 밴드가 스트로크에서 차지하는 비율이 7/838 에서 12/2514 로 줄어,
  *   같은 지연 0 을 유지하면서 분해능이 1.7배 좋아진다.
  */
+#ifdef HW_KEYS_DEADBAND
+#define KEYS_DEADBAND           HW_KEYS_DEADBAND
+#else
 #define KEYS_DEADBAND           12
+#endif
 
 
 /*
@@ -970,9 +978,11 @@ static volatile uint32_t adc1_buf[KEYS_SEQ_LEN];
  * 뺄셈 하나, 덧셈 하나). 링의 어느 칸을 덮어쓸지는 스캔 단위로 정해지므로 8x8 이
  * 같은 칸을 쓴다 — 인덱스를 셀마다 들 필요가 없다.
  */
+#if KEYS_ACC_CNT > 1
 static uint16_t acc_hist[KEYS_STEP_MAX][KEYS_CH_MAX][KEYS_ACC_CNT];
-static uint16_t acc_sum[KEYS_STEP_MAX][KEYS_CH_MAX];
 static uint32_t acc_idx = 0;
+#endif
+static uint16_t acc_sum[KEYS_STEP_MAX][KEYS_CH_MAX];
 
 /*
  * 키별 임계값 — 카운트 단위로 미리 풀어 둔다.
@@ -1069,7 +1079,11 @@ static void cliKeys(cli_args_t *args);
  *   읽어 키가 제멋대로 눌렸다 떼진다. 잡음의 1.5배를 하한으로 둔다 — 0.096mm 쯤이라
  *   0.096mm 쯤이다.
  */
+#ifdef HW_KEYS_RT_MIN_CNT
+#define KEYS_RT_MIN_CNT    HW_KEYS_RT_MIN_CNT
+#else
 #define KEYS_RT_MIN_CNT    60
+#endif
 
 /*
  * RT 유효 구간의 위 경계에 두는 여유 (0.01mm 단위).
@@ -1966,20 +1980,28 @@ static inline void keysFilter(uint32_t step, uint32_t ch, uint32_t packed)
 {
   uint16_t v12 = (uint16_t)((packed & 0xFFFF) >> KEYS_RAW_SHIFT);
   int32_t  v;
-  int32_t  o;
 
+#if KEYS_ACC_CNT == 1
+  v = (int32_t)v12;
+  acc_sum[step][ch] = v12;
+#else
   /* 링을 한 칸 밀어 합을 갱신한다 — 가장 오래된 것을 빼고 새 것을 더한다 */
   v = (int32_t)acc_sum[step][ch] - (int32_t)acc_hist[step][ch][acc_idx] + (int32_t)v12;
   acc_hist[step][ch][acc_idx] = v12;
   acc_sum[step][ch]           = (uint16_t)v;
+#endif
 
+#if KEYS_DEADBAND == 0
+  raw[step][ch] = (uint16_t)v;
+#else
   /* 데드밴드는 합 눈금에 건다 */
-  o = (int32_t)raw[step][ch];
+  int32_t o = (int32_t)raw[step][ch];
 
   if      (v > o + KEYS_DEADBAND) o = v - KEYS_DEADBAND;
   else if (v < o - KEYS_DEADBAND) o = v + KEYS_DEADBAND;
 
   raw[step][ch] = (uint16_t)o;
+#endif
 }
 
 /*
@@ -3241,8 +3263,10 @@ ATTR_RAMFUNC bool keysUpdate(void)
     timeout_run = false;
   }
 
+#if KEYS_ACC_CNT > 1
   /* 링 칸은 스캔 단위로 돈다 — 한 스캔 안에서는 64셀이 같은 칸을 덮는다 */
   if (++acc_idx >= KEYS_ACC_CNT) acc_idx = 0;
+#endif
 
   keysCalCollect();   /* 보정 중일 때만 돈다. 평상시 분기 하나 */
 
@@ -4474,6 +4498,20 @@ static bool keysCfgLoad(void)
                         HW_FLASH_CAL_A, HW_FLASH_CAL_B);
   if (cal_ok == false) keysCalDefault();
 #if defined(HW_BOARD_RAVEN61_HE)
+  if (cal_ok)
+  {
+    /* KEYS_ACC_CNT 변경(3 -> 1) 후 옛 3배 눈금 보정표가 남았으면 /3 환산으로 즉시 유지한다 */
+    for (uint32_t i = 0; i < KEYS_MAX; i++)
+    {
+      if ((KC(i)->flags & 0x01) &&
+          (KC(i)->cal_max > (4095U * KEYS_ACC_CNT) ||
+           (uint32_t)(KC(i)->cal_max - KC(i)->cal_min) > (1200U * KEYS_ACC_CNT)))
+      {
+        KC(i)->cal_max = (uint16_t)((KC(i)->cal_max + 1U) / 3U);
+        KC(i)->cal_min = (uint16_t)((KC(i)->cal_min + 1U) / 3U);
+      }
+    }
+  }
   /* 보정되지 않은 키는 순정 공장 보정표(0x08020300)에서 자동 보충한다 */
   if (keysImportStockCal(false) > 0) cal_ok = true;
 #endif
