@@ -29,9 +29,9 @@
 
 #define VIA_FIRMWARE_VERSION        1
 
-/* RGB — IS31FL3733 61 LED (언더글로우 없음) */
+/* RGB — IS31FL3733 61 LED (언더글로우 없음; 전류 제한은 HW_IS31_GCC_DEFAULT=0xA0 가 담당) */
 #define RGB_MATRIX_LED_COUNT        61
-#define RGB_MATRIX_MAXIMUM_BRIGHTNESS   120
+#define RGB_MATRIX_MAXIMUM_BRIGHTNESS   255
 #define RGB_MATRIX_SLEEP
 #define RGB_MATRIX_KEYPRESSES
 
@@ -77,8 +77,8 @@
 #define HW_KEYS_PRESS_RISES         0       /* 누르면 ADC 값이 내려간다 */
 #define HW_KEYS_CAL_OUTLIER_12B     500
 
-/* IS31FL3733 I2C2 7비트 주소 */
+/* IS31FL3733 I2C2 7비트 주소 및 Global Current Control (순정 0xA0 = 63%, 0xFF = 100%) */
 #define HW_IS31_I2C_ADDR            0x50
-#define HW_IS31_GCC_DEFAULT         0xA0
+#define HW_IS31_GCC_DEFAULT         0xFF
 
 #include "layout_qmk.h"

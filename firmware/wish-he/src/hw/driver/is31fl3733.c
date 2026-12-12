@@ -430,7 +430,19 @@ static void is31AbortAndRecover(void)
 
 static void cliIs31(cli_args_t *args)
 {
-  (void)args;
+  if (args->argc == 2 && args->isStr(0, "gcc"))
+  {
+    uint32_t v = args->getData(1);
+    uint8_t  g = (v > 255U) ? 255U : (uint8_t)v;
+    /* 진행 중인 DMA 프레임이 끝난 뒤 Page 3 GCC(0x01)를 갱신하고 Page 1 로 복귀한다 */
+    while (fsm_state != IS31_FSM_IDLE) is31Update();
+    bool ok = is31SelectPage(IS31_PAGE_FUNC) &&
+              is31WriteBlocking(0x01, &g, 1) &&
+              is31SelectPage(IS31_PAGE_PWM);
+    cliPrintf("is31 gcc=%d (%s)\n", (int)g, ok ? "OK" : "E_");
+    return;
+  }
+
   cliPrintf("is31 init=%d frames=%u err=%u fsm=%d SR=0x%X/0x%X\n",
             (int)is_init, (unsigned)frame_cnt, (unsigned)err_cnt, (int)fsm_state,
             (unsigned)I2C2->STAR1, (unsigned)I2C2->STAR2);
