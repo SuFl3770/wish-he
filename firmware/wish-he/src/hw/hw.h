@@ -21,7 +21,11 @@ extern "C" {
 #include "cdc.h"
 #include "usb/usb.h"
 
+#if defined(HW_MCU_CH32V305)
+#include "ch32v305_it.h"
+#else
 #include "hpm5361_it.h"
+#endif
 
 
 bool hwInit(void);

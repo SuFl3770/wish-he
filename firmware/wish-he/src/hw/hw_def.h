@@ -11,10 +11,16 @@
 #define _DEF_BOARD_NAME           "WISH61-HE"
 #elif defined(HW_BOARD_WISH40_HE)
 #define _DEF_BOARD_NAME           "WISH40-HE"
+#elif defined(HW_BOARD_RAVEN61_HE)
+#define _DEF_BOARD_NAME           "RAVEN61-HE"
 #else
 #define _DEF_BOARD_NAME           "WISH60-HE"
 #endif
+#if defined(HW_MCU_CH32V305)
+#define _DEF_MCU_NAME             "CH32V305 (RISC-V)"
+#else
 #define _DEF_MCU_NAME             "HPM5361 (RISC-V)"
+#endif
 #define _DEF_AUTHOR_NAME          "BARAM"
 
 
@@ -52,7 +58,7 @@
  *
  *   그 보드에 단색 표시 LED 가 있는지도 아직 모른다. 모르면 안 건드린다.
  */
-#if !defined(HW_BOARD_WISH61_HE)
+#if !defined(HW_BOARD_WISH61_HE) && !defined(HW_BOARD_RAVEN61_HE)
 #define _USE_HW_LED
 #endif
 #define      HW_LED_MAX_CH          1
@@ -85,8 +91,10 @@
  *   보드마다 체인 수가 다르다 — wish60-he 는 1개(PA29/SPI1), wish61-he 는
  *   2개(PA13/SPI3 + PA23/SPI2)다. 드라이버에 값을 박지 않는다.
  */
+#if !defined(HW_BOARD_RAVEN61_HE)
 #define _USE_HW_WS2812
 #define      HW_WS2812_MAX_CH       (HW_RGB_LED_CNT_CH0 + HW_RGB_LED_CNT_CH1)
+#endif
 
 
 /*
@@ -95,7 +103,9 @@
  * 원래는 스위치 없이 늘 들어 있었다. hid_if.c 가 QMK 통계·제원을 이걸로 가르므로
  * (QMK 를 뺀 채로 올릴 수 있어야 한다) 이름을 준다.
  */
+#if !defined(HW_BRINGUP)
 #define _USE_HW_QMK
+#endif
 
 /*
  * 키 스캔 (ADC 시퀀스 + 아날로그 MUX). 기본 8채널 x 8스텝 = 64칸.
@@ -111,10 +121,17 @@
 #define      KEYS_CH_MAX_PER_ADC    (HW_KEYS_CH_MAX / 2)   /* ADC 하나가 맡는 채널 */
 
 #define _USE_HW_UART
+#if defined(HW_MCU_CH32V305)
+#define      HW_UART_MAX_CH         1
+#define      HW_UART_CH_USB         _DEF_UART1     /* ch0 = USB CDC (물리 UART 없음) */
+#define      HW_UART_CH_DEBUG       HW_UART_CH_USB
+#define      HW_UART_CH_CLI         HW_UART_CH_USB
+#else
 #define      HW_UART_MAX_CH         2
 #define      HW_UART_CH_DEBUG       _DEF_UART1     /* ch0 = UART0 (PA00/PA01), FT2232 VCP */
 #define      HW_UART_CH_USB         _DEF_UART2     /* ch1 = USB CDC (가상 채널) */
 #define      HW_UART_CH_CLI         HW_UART_CH_DEBUG
+#endif
 
 
 /*
@@ -144,6 +161,29 @@
  *     0xCE000 ~ 0x100000  빈 곳 200KB
  */
 #define _USE_HW_FLASH
+#if defined(HW_BOARD_RAVEN61_HE)
+/*
+ * CH32V305RBT6 (Raven61) 내장 플래시 (256 B 고속 소거/기록, 실사용 256 KB):
+ *   0x00000 ~ 0x04FFF   순정 부트로더 (20 KB) — 절대 수정 금지
+ *   0x05000 ~ 0x1FFFF   본 앱 (108 KB, 제로 웨이트)
+ *   0x20000 / 0x20100   신원 페이지 / 부트 플래그
+ *   0x20300 ~ 0x22FFF   순정 사용자 설정 (보존)
+ *   0x24000 ~ 0x3FFFF   우리 몫 (112 KB)
+ */
+#define      HW_FLASH_SECTOR_SIZE   256          /* CH32 고속 소거 단위 */
+#define      HW_FLASH_PAGE_SIZE     256          /* CH32 고속 기록 단위 */
+#define      HW_FLASH_APP_BEGIN     0x005000UL
+#define      HW_FLASH_APP_SIZE      0x01B000UL   /* 108 KB */
+#define      HW_FLASH_USER_BEGIN    0x024000UL   /* 이 아래로는 쓰지 않는다 */
+#define      HW_FLASH_CAL_A         0x024000UL   /* 보정 핑퐁 A (4 KB) */
+#define      HW_FLASH_CAL_B         0x025000UL   /* 보정 핑퐁 B (4 KB) */
+#define      HW_FLASH_E2P_BEGIN     0x026000UL   /* QMK/VIA EEPROM (4 KB) */
+#define      HW_FLASH_E2P_SIZE      0x001000UL
+#define      HW_FLASH_SET_A         0x028000UL   /* 설정 핑퐁 A (8 KB) */
+#define      HW_FLASH_SET_B         0x02A000UL   /* 설정 핑퐁 B (8 KB) */
+#define      HW_FLASH_SW_A          0x02C000UL   /* 스위치 정의 핑퐁 A (4 KB) */
+#define      HW_FLASH_SW_B          0x02D000UL   /* 스위치 정의 핑퐁 B (4 KB) */
+#else
 #define      HW_FLASH_SECTOR_SIZE   4096         /* 소거 단위 */
 #define      HW_FLASH_PAGE_SIZE     256          /* 기록 단위 */
 #define      HW_FLASH_APP_BEGIN     0x020000UL   /* 본 펌웨어가 사는 자리 */
@@ -187,6 +227,7 @@
  */
 #define      HW_FLASH_SW_A          0x0CC000UL   /* 스위치 정의 핑퐁 A (4KB) */
 #define      HW_FLASH_SW_B          0x0CD000UL   /* 스위치 정의 핑퐁 B (4KB) */
+#endif
 
 //-- USB (CDC)
 //
@@ -203,6 +244,12 @@
 #endif
 
 #define _USE_HW_CLI
+#if defined(HW_MCU_CH32V305)
+#define      HW_CLI_CMD_LIST_MAX    12
+#define      HW_CLI_CMD_NAME_MAX    12
+#define      HW_CLI_LINE_HIS_MAX    2
+#define      HW_CLI_LINE_BUF_MAX    64
+#else
 #define      HW_CLI_CMD_LIST_MAX    32
 #define      HW_CLI_CMD_NAME_MAX    16
 #define      HW_CLI_LINE_HIS_MAX    8
@@ -211,11 +258,17 @@
 #define _USE_HW_CLI_GUI
 #define      HW_CLI_GUI_WIDTH       80
 #define      HW_CLI_GUI_HEIGHT      24
+#endif
 
 #define _USE_HW_LOG
 #define      HW_LOG_CH              HW_UART_CH_DEBUG
+#if defined(HW_MCU_CH32V305)
+#define      HW_LOG_BOOT_BUF_MAX    256
+#define      HW_LOG_LIST_BUF_MAX    256
+#else
 #define      HW_LOG_BOOT_BUF_MAX    2048
 #define      HW_LOG_LIST_BUF_MAX    4096
+#endif
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      16
@@ -225,7 +278,11 @@
 //
 #define _USE_CLI_HW_LOG             1
 #define _USE_CLI_HW_RESET           1
+#if defined(_USE_HW_WS2812)
 #define _USE_CLI_HW_WS2812          1
+#else
+#define _USE_CLI_HW_WS2812          0
+#endif
 #define _USE_CLI_HW_KEYS            1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_UART            1

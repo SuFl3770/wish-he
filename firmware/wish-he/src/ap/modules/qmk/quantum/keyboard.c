@@ -690,6 +690,7 @@ void keyboard_task(void) {
 #if _USE_HW_PERF_STAT
             /* [로컬] rgb_matrix_task 몫을 따로 센다 — keyboard_task 평균에 묻힌다 */
             {
+                extern void qmkRgbStat(uint32_t us);
                 uint32_t t0 = micros();
                 rgb_matrix_task();
                 qmkRgbStat(micros() - t0);

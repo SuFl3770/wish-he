@@ -409,7 +409,11 @@ static bool hidCmdHandler(const uint8_t *p_rx, uint8_t *p_tx)
       uint32_t page     = p_rx[2];
       uint32_t v[HID_HW_CNT];
 
+#if defined(HW_MCU_CH32V305)
+      v[0]  = SystemCoreClock;
+#else
       v[0]  = clock_get_frequency(clock_cpu0);
+#endif
       v[1]  = (uint32_t)&__etext - fw_begin;   /* 펌웨어 크기 (코드+상수) */
       v[2]  = fw_begin;
       v[3]  = HW_FLASH_APP_SIZE;

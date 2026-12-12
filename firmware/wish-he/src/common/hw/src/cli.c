@@ -668,6 +668,10 @@ int32_t cliArgsGetData(uint8_t index)
 
 float cliArgsGetFloat(uint8_t index)
 {
+#if defined(HW_MCU_CH32V305)
+  (void)index;
+  return 0.0f;
+#else
   float ret = 0.0;
   cli_t *p_cli = &cli_node;
 
@@ -680,6 +684,7 @@ float cliArgsGetFloat(uint8_t index)
   ret = (float)strtof((const char * ) p_cli->cmd_args.argv[index], (char **)NULL);
 
   return ret;
+#endif
 }
 
 char *cliArgsGetStr(uint8_t index)

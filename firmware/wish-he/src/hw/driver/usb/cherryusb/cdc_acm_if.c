@@ -21,13 +21,21 @@
 #include "qbuffer.h"
 #include "usbd_core.h"
 #include "usbd_cdc_acm.h"
+#if !defined(HW_MCU_CH32V305)
 #include "hpm_interrupt.h"
+#endif
 #include "usb/cherryusb/usb_desc.h"
 
 
+#if defined(HW_MCU_CH32V305)
+#define CDC_RX_BUF_SIZE     1024
+#define CDC_TX_BUF_SIZE     1024
+#define CDC_TX_CHUNK_SIZE   512
+#else
 #define CDC_RX_BUF_SIZE     4096
 #define CDC_TX_BUF_SIZE     4096
 #define CDC_TX_CHUNK_SIZE   2048
+#endif
 
 #define CDC_BUSID           0
 

@@ -153,7 +153,11 @@ static char serial_str[OTP_SOC_UUID_LEN * 2 + 1] = "0001";
 
 static const char *string_descriptors[] = {
   (const char[]){ 0x09, 0x04 },   /* LangID : en-US */
+#if defined(HW_MCU_CH32V305)
+  "WCH",
+#else
   "HPMicro",
+#endif
   _DEF_BOARD_NAME,
   USB_SERIAL_STR,
 };

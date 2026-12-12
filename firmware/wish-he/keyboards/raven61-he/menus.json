@@ -1,0 +1,223 @@
+{
+  "_comment": [
+    "VIA 커스텀 메뉴 — raven61-he (via_port.c 채널 10/11/12/14/15 대응).",
+    "조명 메뉴(채널 3)는 4단계 IS31FL3733 RGB 활성화 시 추가한다."
+  ],
+  "menus": [
+    {
+      "label": "QMK",
+      "content": [
+        {
+          "label": "Key Handling",
+          "content": [
+            {
+              "label": "Hold On Other Key Press",
+              "type": "toggle",
+              "content": [
+                "id_qmk_hold_okp",
+                14,
+                1
+              ]
+            },
+            {
+              "label": "Tapping Term (default 200)",
+              "type": "range",
+              "options": [
+                50,
+                500
+              ],
+              "content": [
+                "id_qmk_tapping_term",
+                14,
+                2
+              ]
+            },
+            {
+              "label": "NKRO",
+              "type": "toggle",
+              "content": [
+                "id_qmk_nkro",
+                15,
+                1
+              ]
+            },
+            {
+              "label": "Hold On Other Key Press and Tapping Term are saved per profile. NKRO applies to all profiles.",
+              "type": "label",
+              "content": [
+                "Note"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "SOCD",
+          "content": [
+            {
+              "label": "KEY BIND 1",
+              "type": "toggle",
+              "content": [
+                "id_qmk_kill_switch_enable_lr",
+                10,
+                1
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kill_switch_enable_lr} == 1",
+              "label": "- KEY 1",
+              "type": "keycode",
+              "content": [
+                "id_qmk_kill_switch_left",
+                10,
+                2
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kill_switch_enable_lr} == 1",
+              "label": "- KEY 2",
+              "type": "keycode",
+              "content": [
+                "id_qmk_kill_switch_right",
+                10,
+                3
+              ]
+            },
+            {
+              "label": "KEY BIND 2",
+              "type": "toggle",
+              "content": [
+                "id_qmk_kill_switch_enable_ud",
+                11,
+                1
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kill_switch_enable_ud} == 1",
+              "label": "- KEY 1",
+              "type": "keycode",
+              "content": [
+                "id_qmk_kill_switch_up",
+                11,
+                2
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kill_switch_enable_ud} == 1",
+              "label": "- KEY 2",
+              "type": "keycode",
+              "content": [
+                "id_qmk_kill_switch_down",
+                11,
+                3
+              ]
+            },
+            {
+              "label": "Press both of a bind and only the newest one is sent. Saved per profile.",
+              "type": "label",
+              "content": [
+                "Note"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Anti-Ghosting",
+          "content": [
+            {
+              "label": "Enable",
+              "type": "toggle",
+              "content": [
+                "id_qmk_kkuk_enable",
+                12,
+                1
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kkuk_enable} == 1",
+              "label": "First Delay Time",
+              "type": "dropdown",
+              "options": [
+                [
+                  "50 ms",
+                  5
+                ],
+                [
+                  "100 ms",
+                  10
+                ],
+                [
+                  "150 ms",
+                  15
+                ],
+                [
+                  "200 ms",
+                  20
+                ],
+                [
+                  "250 ms",
+                  25
+                ],
+                [
+                  "300 ms",
+                  30
+                ]
+              ],
+              "content": [
+                "id_qmk_kkuk_delay_time",
+                12,
+                2
+              ]
+            },
+            {
+              "showIf": "{id_qmk_kkuk_enable} == 1",
+              "label": "Repeat Time",
+              "type": "dropdown",
+              "options": [
+                [
+                  "50 ms",
+                  5
+                ],
+                [
+                  "60 ms",
+                  6
+                ],
+                [
+                  "70 ms",
+                  7
+                ],
+                [
+                  "80 ms",
+                  8
+                ],
+                [
+                  "90 ms",
+                  9
+                ],
+                [
+                  "100 ms",
+                  10
+                ],
+                [
+                  "200 ms",
+                  20
+                ]
+              ],
+              "content": [
+                "id_qmk_kkuk_repeat_time",
+                12,
+                3
+              ]
+            },
+            {
+              "label": "Hold two or more keys and they are re-sent as if tapped. Saved per profile.",
+              "type": "label",
+              "content": [
+                "Note"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

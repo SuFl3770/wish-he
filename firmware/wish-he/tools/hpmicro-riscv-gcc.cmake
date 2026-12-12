@@ -4,6 +4,7 @@ set(CMAKE_SYSTEM_PROCESSOR riscv)
 
 
 set(HPM_RISCV_POSSIBLE_PATHS
+    "C:/tools/xpack-riscv-none-elf-gcc-15.2.0-1"
     "C:/work/tools/baram-fw-tools/risc_toolchain/risc_gcc/test"
     ENV HPM_RISCV_TOOLCHAIN_DIR
 )
@@ -30,17 +31,19 @@ endif()
 
 
 
-find_program(CMAKE_MAKE_PROGRAM
-  NAMES make
-        make.exe
-  DOC "Find a suitable make program for building under Windows/MinGW"
-  HINTS ${MAKE_POSSIBLE_PATHS}
-)
+if(NOT CMAKE_GENERATOR STREQUAL "Ninja")
+  find_program(CMAKE_MAKE_PROGRAM
+    NAMES make
+          make.exe
+    DOC "Find a suitable make program for building under Windows/MinGW"
+    HINTS ${MAKE_POSSIBLE_PATHS}
+  )
 
-if(NOT CMAKE_MAKE_PROGRAM)
-    message(FATAL_ERROR "Make program not found. Please set MINGW_DIR environment variable")
-else()
-    message(STATUS "Found Make program: ${CMAKE_MAKE_PROGRAM}")
+  if(NOT CMAKE_MAKE_PROGRAM)
+      message(FATAL_ERROR "Make program not found. Please set MINGW_DIR environment variable")
+  else()
+      message(STATUS "Found Make program: ${CMAKE_MAKE_PROGRAM}")
+  endif()
 endif()
 
 

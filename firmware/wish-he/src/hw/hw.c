@@ -56,7 +56,9 @@ bool hwInit(void)
 #if defined(_USE_HW_LED)
   ledInit();
 #endif
+#if defined(_USE_HW_WS2812)
   ws2812Init();
+#endif
   keysInit();
   uartInit();
   for (int i=0; i<HW_UART_MAX_CH; i++)
@@ -68,7 +70,11 @@ bool hwInit(void)
   logPrintf("\r\n[ Firmware Begin... ]\r\n");
   logPrintf("Booting..Name \t\t: %s\r\n", _DEF_BOARD_NAME);
   logPrintf("Booting..Ver  \t\t: %s\r\n", _DEF_FIRMWATRE_VERSION);
+#if defined(HW_MCU_CH32V305)
+  logPrintf("Booting..Clock\t\t: %d Mhz\r\n", (int)(SystemCoreClock/1000000));
+#else
   logPrintf("Booting..Clock\t\t: %d Mhz\r\n", (int)(clock_get_frequency(clock_cpu0)/1000000));
+#endif
   logPrintf("Booting..Date \t\t: %s\r\n", __DATE__);
   logPrintf("Booting..Time \t\t: %s\r\n", __TIME__);
   logPrintf("Booting..Addr \t\t: 0x%X\r\n", (uint32_t)&_fw_flash_begin);

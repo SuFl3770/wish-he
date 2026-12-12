@@ -63,7 +63,11 @@ static SemaphoreHandle_t mutex_lock;
  * 덤프 방법은 docs/README.md 4.2 참조. 버퍼 주소는 build/wish60-he.map 의
  * log_ram 심볼에서 확인한다.
  */
+#if defined(HW_MCU_CH32V305)
+#define LOG_RAM_BUF_MAX   256
+#else
 #define LOG_RAM_BUF_MAX   2048
+#endif
 #define LOG_RAM_MAGIC     0x474F4C52UL    /* "RLOG" */
 
 typedef struct
