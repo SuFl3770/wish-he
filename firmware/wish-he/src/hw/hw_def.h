@@ -286,7 +286,12 @@
 #else
 #define _USE_CLI_HW_WS2812          0
 #endif
+#ifndef _USE_CLI_HW_KEYS
 #define _USE_CLI_HW_KEYS            1
+#endif
+#ifndef HW_KEYS_CLI
+#define HW_KEYS_CLI                 2
+#endif
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_UART            1
 #define _USE_CLI_HW_USB             1

@@ -1690,7 +1690,7 @@ static bool keysInitAdcCh32(void)
   return true;
 }
 
-static bool keysSetSampleCycles(uint32_t cycles)
+static __attribute__((unused)) bool keysSetSampleCycles(uint32_t cycles)
 {
   uint8_t st;
 
@@ -1812,7 +1812,7 @@ static bool keysInitAdc(ADC16_Type *ptr, const uint8_t *seq_ch, volatile uint32_
   return true;
 }
 
-static bool keysSetSampleCycles(uint32_t cycles)
+static __attribute__((unused)) bool keysSetSampleCycles(uint32_t cycles)
 {
   adc16_channel_config_t ch_cfg;
 
@@ -3618,7 +3618,7 @@ bool keysGetPressed(uint16_t row, uint16_t col)
  */
 static bool keysComboHeld(uint8_t kc1, uint8_t kc2);
 
-static bool keysCliKeep(void)
+static __attribute__((unused)) bool keysCliKeep(void)
 {
   if (cliKeepLoop() == false) return false;
 
@@ -4744,7 +4744,7 @@ static uint16_t keysUmToCnt(uint32_t i, uint16_t um)
   return (uint16_t)(((uint32_t)um * stroke) / travel);
 }
 
-static uint16_t keysCntToUm(uint32_t i, int32_t d)
+static __attribute__((unused)) uint16_t keysCntToUm(uint32_t i, int32_t d)
 {
   const keys_sw_ref_t *r = keysSwRefOf(i);
   uint32_t travel = r->travel_um;
@@ -5565,6 +5565,7 @@ void cliKeys(cli_args_t *args)
   }
 
 
+#if HW_KEYS_CLI >= 2
   /*
    * 래피드 트리거 조작.
    *
@@ -6014,6 +6015,7 @@ void cliKeys(cli_args_t *args)
     }
     ret = true;
   }
+#endif   /* HW_KEYS_CLI >= 2 (rt/lat/inject/info/show/layout/learn/sw) */
 
 #if defined(HW_BOARD_RAVEN61_HE)
   if (args->argc == 2 && args->isStr(0, "cal") && args->isStr(1, "stock"))
@@ -6099,6 +6101,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 
+#if HW_KEYS_CLI >= 2
   if (args->argc == 3 && args->isStr(0, "key"))
   {
     uint32_t st  = (uint32_t)args->getData(1);
@@ -6216,6 +6219,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 #endif   /* _USE_HW_WS2812 — RGB 를 되살릴 때 `keys led` 도 같이 돌아온다 */
+#endif   /* HW_KEYS_CLI >= 2 (key/led) */
 
   /*
    * 입력지점·해제지점을 CLI 에서 바꾼다.
@@ -6391,6 +6395,7 @@ void cliKeys(cli_args_t *args)
     ret = true;
   }
 
+#if HW_KEYS_CLI >= 2
   /*
    * 키 하나를 누르면 어느 셀이 얼마나 움직이는지 알려준다.
    * 64셀 <-> 실제 키 위치 표를 이걸로 만든다.
@@ -6748,6 +6753,7 @@ void cliKeys(cli_args_t *args)
     cliMoveDown(KEYS_STEP_MAX + 1);
     ret = true;
   }
+#endif   /* HW_KEYS_CLI >= 2 (map/noise/bar/watch) */
 
   /* 한 번만 찍는다. 스크립트로 캡처할 때 쓴다. */
   if (args->argc == 1 && args->isStr(0, "dump"))
@@ -6952,18 +6958,26 @@ void cliKeys(cli_args_t *args)
   {
     cliPrintf("keys settle [n]  MUX 세틀링 nop 수 — 번짐이 있으면 올린다\n");
     cliPrintf("keys sample [n]  ADC 샘플 조리개 (클럭)\n");
-    cliPrintf("keys info\n");
     cliPrintf("keys adc\n");
-    cliPrintf("keys show      눌린 키 표시 (8x8 격자)\n");
-    cliPrintf("keys layout    눌린 키 표시 (실제 배치)\n");
-    cliPrintf("keys learn     매핑 측정 — 누를 때마다 \"s,ch\" 한 줄\n");
     cliPrintf("keys cal       전 키 보정 (끝까지 눌러 바닥값 수집)\n");
+#if defined(HW_BOARD_RAVEN61_HE)
+    cliPrintf("keys cal stock 순정 보정표(0x20300) 불러오기\n");
+#endif
     cliPrintf("keys cfg       저장된 설정 보기\n");
+    cliPrintf("keys cfg press|release <um>   입력·해제지점 (0.01mm)\n");
     cliPrintf("keys prof [n]  프로파일 보기/전환 (1~%d)\n", KEYS_PROF_CNT);
     cliPrintf("keys prof copy <n>   지금 것을 n 번에 붓기\n");
     cliPrintf("keys save      설정 저장\n");
     cliPrintf("keys load      설정 다시 읽기\n");
     cliPrintf("keys base\n");
+    cliPrintf("keys dump\n");
+    cliPrintf("keys raw\n");
+    cliPrintf("keys time\n");
+#if HW_KEYS_CLI >= 2
+    cliPrintf("keys info\n");
+    cliPrintf("keys show      눌린 키 표시 (8x8 격자)\n");
+    cliPrintf("keys layout    눌린 키 표시 (실제 배치)\n");
+    cliPrintf("keys learn     매핑 측정 — 누를 때마다 \"s,ch\" 한 줄\n");
     cliPrintf("keys map\n");
     cliPrintf("keys bar [mm]  눌린 깊이를 막대로 (최대 6개). mm 를 주면 거리도 찍는다\n");
     cliPrintf("keys key <st> <ch>   한 키만 — 누름마다 최대깊이와 판정 여부\n");
@@ -6973,13 +6987,10 @@ void cliKeys(cli_args_t *args)
     cliPrintf("keys watch\n");
     cliPrintf("keys noise [ms]  잡음 측정 (기본 3000, 드문 사건은 길게)\n");
     cliPrintf("keys lat [clear|run <n> [ms]|dump]  눌림 -> 도착 지연\n");
-    cliPrintf("keys dump\n");
-    cliPrintf("keys raw\n");
-    cliPrintf("keys time\n");
     cliPrintf("keys rt        래피드 트리거 (on/off, cont, bottom, press, release, dead)\n");
     cliPrintf("keys sw        커스텀 스위치 슬롯과 만들어진 곡선 33칸\n");
-    cliPrintf("keys cfg press|release <um>   입력·해제지점 (0.01mm)\n");
     cliPrintf("keys inject    값 주입 — 실제 키를 안 누르고 시험한다\n");
+#endif
   }
 
   /* ★ 반드시 되돌린다. 안 그러면 keys 명령을 한 번 쓴 뒤로 키보드가 죽는다. */

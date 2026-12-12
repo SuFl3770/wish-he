@@ -78,6 +78,17 @@ if(NOT DEFINED HW_USB_STACK)
   set(HW_USB_STACK 0)
 endif()
 
+# keys CLI 수준: 0 = 끔, 1 = 경량(cal/cfg/time/dump/settle 등 필수만), 2 = 전체(원본)
+#   cmake -DHW_KEYS_CLI=2 -S . -B build  으로 전환
+if(NOT DEFINED HW_KEYS_CLI)
+  if(HW_BOARD STREQUAL "raven61-he")
+    set(HW_KEYS_CLI 1)
+  else()
+    set(HW_KEYS_CLI 2)
+  endif()
+endif()
+message(STATUS "Keys CLI: ${HW_KEYS_CLI}")
+
 
 
 # 지정한 폴더에 있는 파일만 포함한다.
@@ -359,7 +370,10 @@ set_source_files_properties(${HW_OUR_SRC} PROPERTIES COMPILE_OPTIONS
 
 
 # 보드 매크로 — hw_def.h 와 드라이버가 보드별로 갈리는 데 쓴다.
-target_compile_definitions(${EXECUTABLE} PRIVATE ${HW_BOARD_DEF})
+target_compile_definitions(${EXECUTABLE} PRIVATE ${HW_BOARD_DEF} HW_KEYS_CLI=${HW_KEYS_CLI})
+if(HW_KEYS_CLI EQUAL 0)
+  target_compile_definitions(${EXECUTABLE} PRIVATE _USE_CLI_HW_KEYS=0)
+endif()
 if(DEFINED HW_BRINGUP AND HW_BRINGUP)
   target_compile_definitions(${EXECUTABLE} PRIVATE HW_BRINGUP=1)
 endif()
