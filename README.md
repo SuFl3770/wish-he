@@ -4,7 +4,7 @@
 
 원본 저장소랑 동일하게 **QMK/VIA 를 최소한의 수정으로 포팅하고, 홀이펙트는 그 아래에 끼워 넣습니다.** 
 
-### 설정은 WebHID 지원하는 브라우저 가능합니다. → https://sufl3770.github.io/via-he/
+### 설정은 WebHID 지원하는 브라우저에서 가능합니다. → https://sufl3770.github.io/via-he/
 
 **해당 펌웨어의 자세한 설명은 [원본 저장소](https://github.com/chcbaram/wish-he)의 markdown 문서를 참고해주세요.**
 
