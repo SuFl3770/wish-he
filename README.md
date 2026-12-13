@@ -23,7 +23,7 @@
 여기부터는 해당 저장소에서 추가적으로 지원하는 PCB 목록입니다.
 | PCB | 칩셋 | 키 | LED | VID:PID | 보고서 |
 |---|---|---|---|---|---|
-| **Teamwolf Raven61 HE** | `CH32V305RBT6` | 61 | 61 | `19F5:FED0` | [#](firmware\wish-he\docs\PortingLog\raven61-he.md) |
+| **Teamwolf Raven61 HE** | `CH32V305RBT6` | 61 | 61 | `19F5:FED0` | [#](firmware/wish-he/docs/PortingLog/raven61-he.md) |
 
 **해당 저장소에 등록된 비공식 PCB 또한 순정 부트로더를 유지합니다.** 순정 펌웨어를 가지고 있다면 언제든 롤백이 가능합니다.
 
