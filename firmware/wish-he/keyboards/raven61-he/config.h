@@ -77,6 +77,17 @@
 #define HW_KEYS_PRESS_RISES         0       /* 누르면 ADC 값이 내려간다 */
 #define HW_KEYS_CAL_OUTLIER_12B     500
 
+/*
+ * 필터 · RT 하한 — Raven61 실측 원시 12비트 노이즈 p-p 2~3(±1.5) 기준.
+ *
+ *   PCB 아날로그 RC 필터 덕분에 원시 노이즈가 HPM5361(p-p 12)보다 4~6배 낮다.
+ *   누적 1회(군지연 0 ms) + 데드밴드 0(반전 지연 0) + RT 하한 6(원시 p-p 3의 2배)으로
+ *   3.4 kHz 스캔에서의 뗌(방향 반전) 지연을 최소화한다.
+ */
+#define HW_KEYS_ACC_CNT             1
+#define HW_KEYS_DEADBAND            0
+#define HW_KEYS_RT_MIN_CNT          6
+
 /* IS31FL3733 I2C2 7비트 주소 및 Global Current Control (순정 0xA0 = 63%, 0xFF = 100%) */
 #define HW_IS31_I2C_ADDR            0x50
 #define HW_IS31_GCC_DEFAULT         0xFF

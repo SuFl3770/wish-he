@@ -30,7 +30,9 @@
 #define IS31_PWM_BYTES          (IS31_ROW_CNT * IS31_COL_CNT)
 #define IS31_CTRL_BYTES         (IS31_ROW_CNT * 2U)
 #define IS31_ADDR_8B            ((uint8_t)(HW_IS31_I2C_ADDR << 1))
-#define IS31_XFER_TIMEOUT_MS    20U
+#define IS31_XFER_TIMEOUT_MS    50U
+#define IS31_BUSY_TIMEOUT_MS    20U
+#define IS31_RECOVER_COOLDOWN_MS 100U
 
 typedef enum
 {
@@ -44,15 +46,19 @@ typedef enum
 /* 보드별 LED 인덱스 -> (sw_base << 4) | cs 매핑 (rgb_config.c 제공) */
 extern const uint8_t is31_led_map[HW_IS31_LED_CNT];
 
-static bool       is_init      = false;
+static bool       is_init          = false;
+static uint8_t    on_off_mask[IS31_CTRL_BYTES];
 static uint8_t    pwm_buf[IS31_PWM_BYTES];
 static uint8_t    tx_frame[IS31_PWM_BYTES + 1U];  /* [0]=0x00 시작주소, [1..192]=PWM 192B */
-static bool       is_dirty     = false;
-static bool       flush_req    = false;
-static is31_fsm_t fsm_state    = IS31_FSM_IDLE;
-static uint32_t   fsm_start_ms = 0;
-static uint32_t   err_cnt      = 0;
-static uint32_t   frame_cnt    = 0;
+static uint8_t    cur_gcc          = HW_IS31_GCC_DEFAULT;
+static bool       is_dirty         = false;
+static bool       flush_req        = false;
+static is31_fsm_t fsm_state        = IS31_FSM_IDLE;
+static uint32_t   fsm_start_ms     = 0;
+static uint32_t   busy_start_ms    = 0;
+static uint32_t   last_recover_ms  = 0;
+static uint32_t   err_cnt          = 0;
+static uint32_t   frame_cnt        = 0;
 
 
 static void is31BusRecover(void);
@@ -60,21 +66,18 @@ static void is31InitI2c(void);
 static void is31InitDma(void);
 static bool is31WriteBlocking(uint8_t reg, const uint8_t *data, uint16_t len);
 static bool is31SelectPage(uint8_t page);
+static bool is31ConfigureChip(bool clear_pwm);
 static void is31AbortAndRecover(void);
 static void cliIs31(cli_args_t *args);
 
 
 bool is31Init(void)
 {
-  uint8_t on_off[IS31_CTRL_BYTES];
-  uint8_t zero16[IS31_COL_CNT];
-  uint8_t val;
-
   cliAdd("is31", cliIs31);
 
-  memset(pwm_buf, 0, sizeof(pwm_buf));
-  memset(on_off,  0, sizeof(on_off));
-  memset(zero16,  0, sizeof(zero16));
+  memset(pwm_buf,     0, sizeof(pwm_buf));
+  memset(on_off_mask, 0, sizeof(on_off_mask));
+  cur_gcc = HW_IS31_GCC_DEFAULT;
 
   /*
    * ★ Raven61 LED 전원 / IS31FL3733 SDB 핀 (PA11, PA12 = HIGH):
@@ -109,46 +112,24 @@ bool is31Init(void)
       uint8_t r = (uint8_t)(sw + c);
       if (r < IS31_ROW_CNT)
       {
-        on_off[r * 2U + (cs >> 3)] |= (uint8_t)(1U << (cs & 7U));
+        on_off_mask[r * 2U + (cs >> 3)] |= (uint8_t)(1U << (cs & 7U));
       }
     }
   }
 
-  /* Page 0: LED On/Off 설정 */
-  if (!is31SelectPage(IS31_PAGE_CTRL) ||
-      !is31WriteBlocking(0x00, on_off, sizeof(on_off)))
+  if (!is31ConfigureChip(true))
   {
     logPrintf("[E_] is31Init() NACK (addr 0x%02X)\n", (unsigned)HW_IS31_I2C_ADDR);
     return false;
   }
 
-  /* Page 1: PWM 전체 0 초기화 */
-  if (!is31SelectPage(IS31_PAGE_PWM)) return false;
-  for (uint8_t r = 0; r < IS31_ROW_CNT; r++)
-  {
-    if (!is31WriteBlocking((uint8_t)(r * IS31_COL_CNT), zero16, sizeof(zero16)))
-      return false;
-  }
-
-  /* Page 3: 풀업/풀다운 끔, GCC 설정, SSD=1 정상 동작 */
-  if (!is31SelectPage(IS31_PAGE_FUNC)) return false;
-  val = 0x00;
-  if (!is31WriteBlocking(0x0F, &val, 1)) return false;
-  if (!is31WriteBlocking(0x10, &val, 1)) return false;
-  val = HW_IS31_GCC_DEFAULT;
-  if (!is31WriteBlocking(0x01, &val, 1)) return false;
-  val = 0x01;
-  if (!is31WriteBlocking(0x00, &val, 1)) return false;
-
   delay(10);
 
-  /* 런타임 PWM DMA 가 페이지 전환 없이 바로 쓰도록 Page 1 에 고정 */
-  if (!is31SelectPage(IS31_PAGE_PWM)) return false;
-
-  is_init   = true;
-  is_dirty  = false;
-  flush_req = false;
-  fsm_state = IS31_FSM_IDLE;
+  is_init       = true;
+  is_dirty      = false;
+  flush_req     = false;
+  fsm_state     = IS31_FSM_IDLE;
+  busy_start_ms = 0;
 
   logPrintf("[OK] is31Init() 0x%02X %d LEDs\n",
             (unsigned)HW_IS31_I2C_ADDR, (int)HW_IS31_LED_CNT);
@@ -202,8 +183,7 @@ void is31Update(void)
   {
     uint16_t sr1 = I2C2->STAR1;
 
-    if ((sr1 & (I2C_STAR1_AF | I2C_STAR1_BERR | I2C_STAR1_ARLO)) != 0U ||
-        (millis() - fsm_start_ms) >= IS31_XFER_TIMEOUT_MS)
+    if ((sr1 & (I2C_STAR1_AF | I2C_STAR1_BERR | I2C_STAR1_ARLO)) != 0U)
     {
       is31AbortAndRecover();
       return;
@@ -213,8 +193,33 @@ void is31Update(void)
   switch (fsm_state)
   {
     case IS31_FSM_IDLE:
-      if (!flush_req) return;
-      if ((I2C2->STAR2 & I2C_STAR2_BUSY) != 0U) return;
+      if (!flush_req)
+      {
+        busy_start_ms = 0;
+        return;
+      }
+
+      /*
+       * ★ CH32V305/STM32F1 I2C 에라타:
+       *   직전 STOP 비트(CTLR1.STOP)나 BUSY 플래그가 남아 있을 때 START 를 쓰면
+       *   I2C 상태기계가 영구 잠긴다. 둘 다 풀릴 때까지 기다리되, 20 ms 이상 고착되면
+       *   버스 복구 + 칩 재초기화로 빠져나온다 (기존에는 IDLE 에서 타임아웃 없이 영구 정지).
+       */
+      if (((I2C2->STAR2 & I2C_STAR2_BUSY) != 0U) ||
+          ((I2C2->CTLR1 & I2C_CTLR1_STOP) != 0U))
+      {
+        uint32_t now = millis();
+        if (busy_start_ms == 0U)
+        {
+          busy_start_ms = now ? now : 1U;
+        }
+        else if ((now - busy_start_ms) >= IS31_BUSY_TIMEOUT_MS)
+        {
+          is31AbortAndRecover();
+        }
+        return;
+      }
+      busy_start_ms = 0;
 
       /* 전체 192 B 를 한 번에 스냅샷 떠서 12행 전부 같은 프레임으로 원자 송신 */
       tx_frame[0] = 0x00;
@@ -253,6 +258,11 @@ void is31Update(void)
       break;
 
     case IS31_FSM_WAIT_DMA:
+      if ((DMA1->INTFR & DMA1_FLAG_TE4) != 0U)
+      {
+        is31AbortAndRecover();
+        return;
+      }
       if ((DMA1->INTFR & DMA1_FLAG_TC4) != 0U)
       {
         DMA_Cmd(DMA1_Channel4, DISABLE);
@@ -267,13 +277,21 @@ void is31Update(void)
       {
         I2C_GenerateSTOP(I2C2, ENABLE);
         frame_cnt++;
-        fsm_state = IS31_FSM_IDLE;
+        fsm_state     = IS31_FSM_IDLE;
+        busy_start_ms = 0;
       }
       break;
 
     default:
       fsm_state = IS31_FSM_IDLE;
       break;
+  }
+
+  /* 플래시 쓰기 직후 완료된 전송을 불필요하게 깨지 않도록 완료 체크 뒤에 타임아웃 검사 */
+  if (fsm_state != IS31_FSM_IDLE &&
+      (millis() - fsm_start_ms) >= IS31_XFER_TIMEOUT_MS)
+  {
+    is31AbortAndRecover();
   }
 }
 
@@ -410,22 +428,72 @@ static bool is31SelectPage(uint8_t page)
   return is31WriteBlocking(IS31_REG_CMD, &page, 1);
 }
 
+static bool is31ConfigureChip(bool clear_pwm)
+{
+  uint8_t val;
+
+  /* Page 0: LED On/Off 설정 */
+  if (!is31SelectPage(IS31_PAGE_CTRL) ||
+      !is31WriteBlocking(0x00, on_off_mask, sizeof(on_off_mask)))
+  {
+    return false;
+  }
+
+  /* Page 1: 부팅 시 PWM 전체 0 초기화 */
+  if (clear_pwm)
+  {
+    uint8_t zero16[IS31_COL_CNT];
+    memset(zero16, 0, sizeof(zero16));
+
+    if (!is31SelectPage(IS31_PAGE_PWM)) return false;
+    for (uint8_t r = 0; r < IS31_ROW_CNT; r++)
+    {
+      if (!is31WriteBlocking((uint8_t)(r * IS31_COL_CNT), zero16, sizeof(zero16)))
+        return false;
+    }
+  }
+
+  /* Page 3: 풀업/풀다운 끔, GCC 설정, SSD=1 정상 동작 */
+  if (!is31SelectPage(IS31_PAGE_FUNC)) return false;
+  val = 0x00;
+  if (!is31WriteBlocking(0x0F, &val, 1)) return false;
+  if (!is31WriteBlocking(0x10, &val, 1)) return false;
+  val = cur_gcc;
+  if (!is31WriteBlocking(0x01, &val, 1)) return false;
+  val = 0x01;
+  if (!is31WriteBlocking(0x00, &val, 1)) return false;
+
+  /* 런타임 PWM DMA 가 페이지 전환 없이 바로 쓰도록 Page 1 에 고정 */
+  return is31SelectPage(IS31_PAGE_PWM);
+}
+
 static void is31AbortAndRecover(void)
 {
+  uint32_t now = millis();
+
   err_cnt++;
   DMA_Cmd(DMA1_Channel4, DISABLE);
   I2C_DMACmd(I2C2, DISABLE);
   DMA1->INTFCR = DMA1_FLAG_TC4 | DMA1_FLAG_TE4;
   I2C2->STAR1 &= (uint16_t)~(I2C_STAR1_AF | I2C_STAR1_BERR | I2C_STAR1_ARLO);
-  I2C_GenerateSTOP(I2C2, ENABLE);
 
-  if ((I2C2->STAR2 & I2C_STAR2_BUSY) != 0U)
+  /* 연속 장애 시 HE 스캔을 막지 않도록 복구는 최소 100 ms 간격으로 제한 */
+  if ((now - last_recover_ms) >= IS31_RECOVER_COOLDOWN_MS || last_recover_ms == 0U)
   {
+    last_recover_ms = now ? now : 1U;
     is31BusRecover();
     is31InitI2c();
-    (void)is31SelectPage(IS31_PAGE_PWM);
+    is31InitDma();
+    (void)is31ConfigureChip(false);
   }
-  fsm_state = IS31_FSM_IDLE;
+  else
+  {
+    I2C_GenerateSTOP(I2C2, ENABLE);
+  }
+
+  fsm_state     = IS31_FSM_IDLE;
+  busy_start_ms = 0;
+  flush_req     = true;   /* 복구 직후 최신 프레임을 다시 송신 */
 }
 
 static void cliIs31(cli_args_t *args)
@@ -435,17 +503,19 @@ static void cliIs31(cli_args_t *args)
     uint32_t v = args->getData(1);
     uint8_t  g = (v > 255U) ? 255U : (uint8_t)v;
     /* 진행 중인 DMA 프레임이 끝난 뒤 Page 3 GCC(0x01)를 갱신하고 Page 1 로 복귀한다 */
-    while (fsm_state != IS31_FSM_IDLE) is31Update();
+    uint32_t t0 = millis();
+    while (fsm_state != IS31_FSM_IDLE && (millis() - t0) < 100U) is31Update();
+    cur_gcc = g;
     bool ok = is31SelectPage(IS31_PAGE_FUNC) &&
-              is31WriteBlocking(0x01, &g, 1) &&
+              is31WriteBlocking(0x01, &cur_gcc, 1) &&
               is31SelectPage(IS31_PAGE_PWM);
-    cliPrintf("is31 gcc=%d (%s)\n", (int)g, ok ? "OK" : "E_");
+    cliPrintf("is31 gcc=%d (%s)\n", (int)cur_gcc, ok ? "OK" : "E_");
     return;
   }
 
-  cliPrintf("is31 init=%d frames=%u err=%u fsm=%d SR=0x%X/0x%X\n",
+  cliPrintf("is31 init=%d frames=%u err=%u fsm=%d SR=0x%X/0x%X CR1=0x%X\n",
             (int)is_init, (unsigned)frame_cnt, (unsigned)err_cnt, (int)fsm_state,
-            (unsigned)I2C2->STAR1, (unsigned)I2C2->STAR2);
+            (unsigned)I2C2->STAR1, (unsigned)I2C2->STAR2, (unsigned)I2C2->CTLR1);
 }
 
 #endif
