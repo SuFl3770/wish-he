@@ -30,6 +30,7 @@ esac
 DIR="build/$KB"
 [ "$2" = "-c" ] && rm -rf "$DIR"
 
+python3 tools/bump_version.py
 cmake -DHW_KEYBOARD="$KB" -DHW_BOARD="$BOARD" -S . -B "$DIR" >/dev/null
 cmake --build "$DIR" -j8
 

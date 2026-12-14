@@ -12,6 +12,7 @@ custom-firmware.md §1 · §2.4 · §3.2 계약:
     0x08024000+ 의 wish-he 저장소를 덮어쓰지 않는다.
 """
 
+import re
 import struct
 import sys
 from pathlib import Path
@@ -21,6 +22,18 @@ PAGE_SIZE    = 0x100       # 256 B
 
 ID_HEADER    = bytes([0xF5, 0x19, 0xD0, 0xFE, 0x10, 0x01])
 CFG_HEADER   = bytes([0x50, 0x00, 0xAA, 0xBB])
+
+
+HW_DEF = Path(__file__).resolve().parent.parent / "src" / "hw" / "hw_def.h"
+VER_RE = re.compile(r'#define\s+_DEF_FIRMWATRE_VERSION\s+"([^"]+)"')
+
+
+def read_fw_version() -> str:
+    if HW_DEF.exists():
+        m = VER_RE.search(HW_DEF.read_text(encoding="utf-8"))
+        if m:
+            return m.group(1)
+    return "V000000R0"
 
 
 def make_image(src: Path, dst: Path) -> None:
@@ -48,12 +61,22 @@ def make_image(src: Path, dst: Path) -> None:
 
     dst.write_bytes(out)
 
+    # hw_def.h 버전(V<YYMMDD>R<N>)을 붙인 사본 생성 (예: raven61-he-V261214R1-tag.bin)
+    ver = read_fw_version()
+    stem = dst.name
+    if stem.endswith("-tag.bin"):
+        dated_name = f"{stem[:-8]}-{ver}-tag.bin"
+    else:
+        dated_name = f"{dst.stem}-{ver}{dst.suffix}"
+    dated_dst = dst.with_name(dated_name)
+    dated_dst.write_bytes(out)
+
     # 확인
     magic = struct.unpack_from("<I", out, APP_MAX_SIZE)[0]
     assert magic == 0xFED019F5, f"unexpected id magic 0x{magic:08X}"
     assert (out[cfg_off] & 1) == 0, "boot flag bit0 must be 0"
     print(
-        f"[OK] {dst.name}: app {len(app)} / {APP_MAX_SIZE} B "
+        f"[OK] {dated_dst.name} (+ {dst.name}): app {len(app)} / {APP_MAX_SIZE} B "
         f"({len(app) * 100.0 / APP_MAX_SIZE:.1f}%), total {len(out)} B (0x05000..0x20200)"
     )
 

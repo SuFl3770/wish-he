@@ -68,7 +68,7 @@ int usb_dc_init(uint8_t busid)
 
     USBHS_DEVICE->INT_FG = 0xff;
     USBHS_DEVICE->INT_EN = 0;
-    USBHS_DEVICE->INT_EN = USBHS_SETUP_ACT_EN | USBHS_TRANSFER_EN | USBHS_DETECT_EN;
+    USBHS_DEVICE->INT_EN = USBHS_SETUP_ACT_EN | USBHS_TRANSFER_EN | USBHS_DETECT_EN | USBHS_SUSPEND_EN;
 
     USBHS_DEVICE->ENDP_TYPE = 0x00;
     USBHS_DEVICE->BUF_MODE = 0x00;
@@ -428,6 +428,15 @@ void USBD_IRQHandler(uint8_t busid)
         usbd_event_reset_handler(0);
         USBHS_DEVICE->UEP0_DMA = (uint32_t)&g_ch32_usbhs_udc.setup;
         USBHS_DEVICE->UEP0_RX_CTRL = USBHS_EP_R_RES_ACK;
+    }
+
+    if (intflag & USBHS_SUSPEND_FLAG) {
+        USBHS_DEVICE->INT_FG = USBHS_SUSPEND_FLAG;
+        if (USBHS_DEVICE->MIS_ST & USBHS_SUSPEND) {
+            usbd_event_suspend_handler(0);
+        } else {
+            usbd_event_resume_handler(0);
+        }
     }
 }
 

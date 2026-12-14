@@ -116,6 +116,11 @@ python3 tools/iap_update.py build/wish60-he-7u/wish60-he-7u.bin   # USB 로. JTA
 빌드가 `<키보드>-tag.bin` 을 하나 더 만든다 — 태그가 박혀 부팅 때 CRC 검사를 받는다.
 원본 `.bin` 은 태그가 0 이라 검사를 건너뛰므로 개발 중에는 그쪽을 쓴다.
 
+- **펌웨어 버전 및 빌드 산출물 규칙 (전 보드 공통)**:
+  1. 펌웨어를 빌드할 때마다 `firmware/wish-he/src/hw/hw_def.h`의 `_DEF_FIRMWATRE_VERSION`을 읽어 오늘 날짜에 맞춰 갱신한다 (`python tools/bump_version.py`).
+  2. 버전 표기는 `V` + 오늘 날짜 6자리(`YYMMDD`) + `R` + 해당 날짜 빌드 번호(`1`, `2`, …)로 한다 (예: `V261214R1` → 같은 날 재빌드 시 `V261214R2`, 날짜 변경 시 `R1`부터 초기화).
+  3. 빌드 산출물 파일명 뒤에도 동일한 버전을 함께 표기한다 (예: `<키보드>-V261214R1-tag.bin` + 호환용 `<키보드>-tag.bin`).
+
 ★ **링커 스크립트만 고치면 재링크가 안 걸린다.** `.ld` 를 만졌으면 `build/*/*.elf` 를
 지우고 다시 빌드한다.
 
